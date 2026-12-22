@@ -1,0 +1,8 @@
+node_modules
+build
+.cloudflare
+.react-router
+packages/base/migrations
+bun.lock
+LICENSE
+test-results

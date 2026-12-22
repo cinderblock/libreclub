@@ -1,0 +1,19 @@
+import { applyD1Migrations, type D1Migration } from 'cloudflare:test';
+import { env } from 'cloudflare:workers';
+import { beforeEach } from 'vitest';
+
+await applyD1Migrations(env.DB, (env as unknown as { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);
+
+beforeEach(async () => {
+  // Children before parents, so foreign keys hold.
+  const tables = [
+    'booking',
+    'session',
+    'session_template',
+    'member',
+    'auth_verification',
+    'auth_rate_limit',
+    'auth_user',
+  ];
+  await env.DB.batch(tables.map(table => env.DB.prepare(`DELETE FROM ${table}`)));
+});

@@ -1,0 +1,16 @@
+/** Session times are always shown in the club's time zone, because that is where people have to be. */
+export function sessionTime(startsAt: Date, endsAt: Date, timeZone: string) {
+  const format = (date: Date, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-US', { timeZone, ...options }).format(date);
+  return {
+    day: format(startsAt, { weekday: 'long', month: 'long', day: 'numeric' }),
+    start: format(startsAt, { hour: 'numeric', minute: '2-digit' }),
+    end: format(endsAt, { hour: 'numeric', minute: '2-digit' }),
+  };
+}
+
+/** For example "Pacific Time". */
+export function zoneName(timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longGeneric' }).formatToParts();
+  return parts.find(part => part.type === 'timeZoneName')?.value ?? timeZone;
+}

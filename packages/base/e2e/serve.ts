@@ -1,0 +1,23 @@
+/** Starts the app on a fresh, throwaway database, and logs to a file so tests can find the emails it sends. */
+import { execSync, spawn } from 'node:child_process';
+import { createWriteStream, mkdirSync, rmSync } from 'node:fs';
+import path from 'node:path';
+
+const run = path.join(import.meta.dirname, '.run');
+const state = path.join(run, 'state');
+rmSync(run, { recursive: true, force: true });
+mkdirSync(run);
+execSync(`npx cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --mode e2e --persist-to "${state}"`, {
+  stdio: 'inherit',
+});
+
+const log = createWriteStream(path.join(run, 'dev.log'));
+const server = spawn('npx react-router dev --mode e2e --port 5291', {
+  shell: true,
+  env: { ...process.env, STATE_DIR: state },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+server.stdout.pipe(log);
+server.stderr.pipe(log);
+server.on('exit', code => process.exit(code ?? 1));
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => server.kill(signal));

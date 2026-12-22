@@ -1,0 +1,66 @@
+import { env } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+import { book } from '../server/booking';
+import { endSeries, extendSchedule, occurrences } from '../server/schedule';
+import { addMembers, NOW } from './helpers';
+
+const zone = 'America/Los_Angeles';
+const series = {
+  id: 1,
+  weekdays: [1, 7],
+  startTime: '06:00',
+  durationMinutes: 60,
+  startsOn: '2026-01-01',
+  endsOn: null,
+};
+
+async function addSeries(weekdays: number[]) {
+  const row = await env.DB.prepare(
+    `INSERT INTO session_template (title, capacity, weekdays, start_time, duration_minutes, starts_on)
+     VALUES ('Early', 10, ?, '06:00', 60, '2026-01-01') RETURNING id`,
+  )
+    .bind(JSON.stringify(weekdays))
+    .first<{ id: number }>();
+  return row!.id;
+}
+
+describe('schedule', () => {
+  it('keeps the same wall-clock time across a clock change', () => {
+    const found = occurrences(series, zone, '2026-03-01', '2026-03-09');
+    expect(found.map(o => [o.localDate, new Date(o.startsAt).toISOString()])).toEqual([
+      ['2026-03-01', '2026-03-01T14:00:00.000Z'],
+      ['2026-03-02', '2026-03-02T14:00:00.000Z'],
+      ['2026-03-08', '2026-03-08T13:00:00.000Z'],
+      ['2026-03-09', '2026-03-09T13:00:00.000Z'],
+    ]);
+  });
+
+  it('respects the start and end of a series', () => {
+    const short = { ...series, weekdays: [1, 2, 3, 4, 5, 6, 7], startsOn: '2026-06-03', endsOn: '2026-06-04' };
+    expect(occurrences(short, zone, '2026-06-01', '2026-06-30').map(o => o.localDate)).toEqual([
+      '2026-06-03',
+      '2026-06-04',
+    ]);
+  });
+
+  it('fills the coming weeks once, however often it runs', async () => {
+    await addSeries([1, 2, 3, 4, 5, 6, 7]);
+    // 5:00 AM at the club, so today's 6:00 AM still counts.
+    expect(await extendSchedule(env.DB, zone, NOW)).toBe(29);
+    expect(await extendSchedule(env.DB, zone, NOW)).toBe(0);
+  });
+
+  it('ends a series, cancels what is left, and says who was booked', async () => {
+    const id = await addSeries([1]);
+    await extendSchedule(env.DB, zone, NOW);
+    await addMembers('a');
+    const next = await env.DB.prepare(`SELECT id FROM session ORDER BY starts_at LIMIT 1`).first<{ id: number }>();
+    await book(env.DB, next!.id, 'a', NOW);
+    expect(await endSeries(env.DB, id, '2026-06-01', NOW)).toEqual(['a']);
+    const left = await env.DB.prepare(`SELECT count(*) AS n FROM session WHERE status = 'scheduled'`).first<{
+      n: number;
+    }>();
+    expect(left!.n).toBe(0);
+    expect(await extendSchedule(env.DB, zone, NOW)).toBe(0);
+  });
+});

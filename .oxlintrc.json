@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "jsx-a11y", "import"],
+  "categories": { "correctness": "error" },
+  "rules": { "jsx-a11y/prefer-tag-over-role": "off" },
+  "ignorePatterns": ["**/build", "**/.react-router", "**/.cloudflare"],
+  "overrides": [
+    {
+      "files": ["packages/base/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@libreclub/*", "../../gym/**", "../../../gym/**"],
+                "message": "The base must not know about any module."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

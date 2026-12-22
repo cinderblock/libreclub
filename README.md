@@ -1,0 +1,44 @@
+# LibreClub
+
+An open-source, self-hosted app for clubs that run group sessions with limited spots: gyms, studios, climbing walls, makerspaces. Members see the schedule, book a spot, and join a waitlist when it's full. Staff run the schedule and the member list.
+
+Each club runs its own copy on Cloudflare, under its own name, with its own database.
+
+**Status:** early. Sign-in, the schedule, booking, waitlists, and member management work. It hasn't been deployed yet.
+
+## What it does
+
+- **Sign-in without passwords:** passkeys, with emailed links for the first visit and for recovery. People join by being added by staff.
+- **Schedule:** weekly series fill in the next four weeks. Times follow the club's clock across daylight saving changes.
+- **Booking:** a spot can't be double-booked. When one opens, the person who has waited longest gets it and an email.
+- **Privacy:** members' names are hidden from other members unless they choose to share them.
+- **Your words:** a club can call its sessions "classes" and its hosts "coaches".
+
+## Run it locally
+
+Needs [Bun](https://bun.sh) and Node 26 or later.
+
+```sh
+bun install
+cp packages/base/.dev.vars.example packages/base/.dev.vars   # then fill in BETTER_AUTH_SECRET
+bun run --cwd packages/base db:migrate:local
+bun run dev
+```
+
+Open http://localhost:5290 and sign in as `OWNER_EMAIL`. Emails aren't sent in development: the terminal shows the path of a file with each one. The server also listens on your network, but passkeys only work on `localhost` or over HTTPS.
+
+## Checks
+
+`bun run check` runs formatting, lint, types, unit tests, and a build. `bun run --cwd packages/base test:e2e` runs the browser tests (once: `bunx playwright install chromium-headless-shell`).
+
+## How it fits together
+
+- `packages/base/server`: the database schema, booking, scheduling, sign-in, and email. No UI.
+- `packages/base/app`: the pages, with React Router and Mantine, rendered on the server.
+- `packages/base/workers/app.ts`: the Cloudflare Worker that serves the pages and extends the schedule daily.
+
+The base knows nothing about gyms. Workouts, scores, and personal records will be a separate module on top of it.
+
+## License
+
+[AGPL-3.0](LICENSE)

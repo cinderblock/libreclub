@@ -1,0 +1,10 @@
+# Copy to .dev.vars. A real deployment sets these as Worker variables, and BETTER_AUTH_SECRET as a secret.
+
+# Signs the sign-in cookies. Generate one: openssl rand -base64 32
+BETTER_AUTH_SECRET=
+# The first person to sign in with this address becomes the owner.
+OWNER_EMAIL=owner@example.com
+EMAIL_FROM=club@example.com
+# The site's address. Ignored by the dev server, which uses the address you opened.
+PUBLIC_ORIGIN=https://club.example.com
+CLUB={"name":"Example Gym","timeZone":"America/Los_Angeles","color":"indigo","words":{"session":{"one":"class","many":"classes"},"host":{"one":"coach","many":"coaches"}}}

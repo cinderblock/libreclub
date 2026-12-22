@@ -1,0 +1,25 @@
+{
+  "name": "libreclub",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun run --cwd packages/base dev",
+    "build": "bun run --cwd packages/base build",
+    "typecheck": "bun run --cwd packages/base typecheck",
+    "test": "bun run --cwd packages/base test",
+    "lint": "oxlint",
+    "format": "prettier --write .",
+    "check": "prettier --check . && bun run lint && bun run typecheck && bun run test && bun run build"
+  },
+  "devDependencies": {
+    "oxlint": "^1.99.0",
+    "prettier": "^3.10.3"
+  }
+}
