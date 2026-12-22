@@ -9,7 +9,9 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - Open source, AGPL-3.0. Hosted on Cloudflare, server-rendered, installable as a PWA.
 - No passwords: passkeys, with emailed links.
 - A generic base with the gym part as a module. Names: LibreClub for the base, "the gym module" for the rest.
-- First address: `libreclub.tomsawyerlabs.com`. A `.dev` or `.app` domain comes later.
+- Every club hosts its own copy, on its own Cloudflare account and its own domain. There is no shared backend.
+- `libreclub.tomsawyerlabs.com` is the project's homepage: what LibreClub is and how to set it up. It is not an app. It moves to a `.dev` or `.app` domain later.
+- The demo app gets its own hostname, separate from the homepage (Cameron picks it).
 
 ## Architecture
 
@@ -31,7 +33,9 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - [x] Booking, waitlist with automatic promotion, capacity changes, cancelling a session or series
 - [x] Members, roles, name privacy
 - [x] Emails: sign-in, off the waitlist, session cancelled, series ended
-- [ ] First deploy (needs approval; see below)
+- [ ] Homepage
+- [ ] Demo app: a demo mode and its own deployment (needs approval; see below)
+- [ ] Setup and update guide for a club on its own Cloudflare account, tested on a clean account
 - [ ] PWA: manifest, icons, offline page
 - [ ] Web push, session reminders, and choosing which notifications to get
 - [ ] Booking and cancellation cutoffs
@@ -48,9 +52,11 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - typescript-eslint doesn't support TypeScript 7 yet, so lint is Oxlint.
 - Emailing anyone but verified addresses needs the Workers Paid plan.
 
-## Before the first deploy
+## Before a club's first deploy
+
+These are the steps the setup guide has to cover.
 
 1. Email sending set up for the domain that `EMAIL_FROM` uses.
 2. `BETTER_AUTH_SECRET`, `OWNER_EMAIL`, `EMAIL_FROM`, `PUBLIC_ORIGIN`, and `CLUB` set on the Worker.
 3. D1 created in `wnam`, and migrations applied before the Worker goes live.
-4. The custom domain attached. Changing the domain later means everyone adds a new passkey, since passkeys are tied to the domain.
+4. The club's own domain attached. Passkeys are tied to it, so a club that changes its domain later has everyone add a new passkey.

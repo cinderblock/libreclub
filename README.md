@@ -2,7 +2,7 @@
 
 An open-source, self-hosted app for clubs that run group sessions with limited spots: gyms, studios, climbing walls, makerspaces. Members see the schedule, book a spot, and join a waitlist when it's full. Staff run the schedule and the member list.
 
-Each club runs its own copy on Cloudflare, under its own name, with its own database.
+Each club runs its own copy, on its own Cloudflare account and domain, under its own name. There is no central server, and nobody else holds its data.
 
 **Status:** early. Sign-in, the schedule, booking, waitlists, and member management work. It hasn't been deployed yet.
 
