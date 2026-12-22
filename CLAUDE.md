@@ -1,6 +1,7 @@
 # LibreClub
 
 - Plan: `plans/libreclub.md`. This repo will be public: no pricing, competitor, or customer content here.
+- Push to `master` without asking (Cameron, 2026-12-21). Going public, and anything on Cloudflare, still gets its own yes.
 - `session` always means a scheduled session. Sign-in tables are prefixed `auth_`.
 - The base (`packages/base`) must never import or mention a module such as the gym. Lint enforces the import part. UI text uses the club's words (`useClub().words`), never "class" or "coach".
 - Booking and scheduling writes are single statements or one `batch`. Never read, decide in code, then write.

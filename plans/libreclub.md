@@ -13,6 +13,8 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - `libreclub.tomsawyerlabs.com` is the project's homepage: what LibreClub is and how to set it up. It is not an app. It moves to a `.dev` or `.app` domain later.
 - The demo app is `demo.libreclub.tomsawyerlabs.com`, separate from the homepage, so it can become `demo.` on the later domain.
 - Demo visitors pick member, coach, or owner with no sign-in. Sample data resets every night, and email is off.
+- This repo goes public when the homepage does, after a sweep of its whole history.
+- Pushing to this repo needs no asking.
 
 ## Architecture
 
