@@ -34,3 +34,11 @@ test('the demo offers no emailed links or passkeys', async ({ request, baseURL }
     expect(response.status()).toBe(404);
   }
 });
+
+// Last, because it uses up the limit for the tests above too.
+test('one visitor cannot flood the demo with changes', async ({ request }) => {
+  // More than two minutes' worth, in case a new minute starts partway through.
+  const responses = await Promise.all(Array.from({ length: 65 }, () => request.post('/api/auth/sign-in/magic-link')));
+  expect(responses.filter(response => response.status() === 429).length).toBeGreaterThan(0);
+  expect((await request.get('/sign-in')).status()).toBe(200);
+});

@@ -6,14 +6,21 @@ import { extendSchedule } from '../server/schedule';
 
 const handle = createRequestHandler(() => import('virtual:react-router/server-build'), import.meta.env.MODE);
 
+async function allowDemoRequest(request: Request, env: Env) {
+  if (request.method === 'GET' || request.method === 'HEAD') return true;
+  const { success } = await env.DEMO_WRITES.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' });
+  return success;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const origin = import.meta.env.DEV ? new URL(request.url).origin : env.PUBLIC_ORIGIN;
+    const app = createApp(env, promise => ctx.waitUntil(promise), origin);
+    if (app.club.demo && !(await allowDemoRequest(request, env))) {
+      return new Response('Too many changes at once. Wait a minute, then try again.', { status: 429 });
+    }
     const context = new RouterContextProvider();
-    context.set(
-      appContext,
-      createApp(env, promise => ctx.waitUntil(promise), origin),
-    );
+    context.set(appContext, app);
     return handle(request, context);
   },
   async scheduled(_event, env) {
