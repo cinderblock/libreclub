@@ -6,10 +6,12 @@ import { magicLink } from 'better-auth/plugins';
 import { eq } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import type { Club } from './config';
+import { demoSignIn } from './demo';
 import type { EmailSender } from './email';
 import * as schema from './schema';
 
 export interface AuthDeps {
+  d1: D1Database;
   db: DrizzleD1Database<typeof schema>;
   club: Club;
   email: EmailSender;
@@ -21,7 +23,7 @@ export interface AuthDeps {
 
 const LINK_MINUTES = 15;
 
-export function createAuth({ db, club, email, origin, ownerEmail, secret, waitUntil }: AuthDeps) {
+export function createAuth({ d1, db, club, email, origin, ownerEmail, secret, waitUntil }: AuthDeps) {
   const normalize = (address: string) => address.trim().toLowerCase();
 
   /** People join by being added by staff. The one exception is the very first sign-in, by the owner. */
@@ -87,6 +89,7 @@ export function createAuth({ db, club, email, origin, ownerEmail, secret, waitUn
         },
       }),
       passkey({ rpID: new URL(origin).hostname, rpName: club.name, origin }),
+      demoSignIn(d1, club),
     ],
   });
 }

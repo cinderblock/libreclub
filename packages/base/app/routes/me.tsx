@@ -9,6 +9,7 @@ import { sessionTime } from '../../server/time';
 import { viewerContext } from '../../server/viewer';
 import { authClient } from '../auth-client';
 import { useClub } from '../root';
+import { unbroken } from '../words';
 import type { Route } from './+types/me';
 
 export async function loader({ context }: Route.LoaderArgs) {
@@ -136,11 +137,11 @@ function Passkeys({ passkeys }: { passkeys: Route.ComponentProps['loaderData']['
 
 export default function Me({ loaderData, actionData }: Route.ComponentProps) {
   const { viewer, passkeys, upcoming } = loaderData;
-  const { words } = useClub();
+  const { words, demo } = useClub();
   const busy = useNavigation().state !== 'idle';
   return (
     <Stack gap="xl">
-      <Title order={1}>{viewer.name}</Title>
+      <Title order={1}>{unbroken(viewer.name)}</Title>
       <Stack component="section" gap="xs">
         <Title order={2} size="h4">
           Your {words.session.many}
@@ -158,7 +159,7 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
           </Card>
         ))}
       </Stack>
-      <Passkeys passkeys={passkeys} />
+      {!demo && <Passkeys passkeys={passkeys} />}
       <Form method="post">
         <Stack align="flex-start">
           <Title order={2} size="h4">

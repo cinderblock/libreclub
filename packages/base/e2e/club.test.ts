@@ -4,7 +4,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 test.describe.configure({ mode: 'serial' });
 
-const run = path.join(import.meta.dirname, '.run');
+const run = path.join(import.meta.dirname, '.run/e2e');
 const shot = (page: Page, name: string) => page.screenshot({ path: path.join(run, `${name}.png`), fullPage: true });
 
 /** The dev server saves each email to a file and logs where. */

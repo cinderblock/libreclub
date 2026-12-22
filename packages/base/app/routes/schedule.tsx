@@ -7,6 +7,7 @@ import { clubToday, DAYS_AHEAD } from '../../server/schedule';
 import { sessionTime, zoneName } from '../../server/time';
 import { viewerContext } from '../../server/viewer';
 import { useClub } from '../root';
+import { unbroken } from '../words';
 import type { Route } from './+types/schedule';
 
 interface Row {
@@ -178,7 +179,7 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                   </Anchor>
                   <Text size="sm">
                     {session.start} – {session.end}
-                    {session.host && ` · ${session.host}`}
+                    {session.host && ` · ${unbroken(session.host)}`}
                   </Text>
                   {session.status === 'scheduled' && <Places session={session} />}
                   {session.status === 'scheduled' && session.mine && (

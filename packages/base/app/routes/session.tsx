@@ -7,6 +7,7 @@ import { tellCancelled, tellPromoted } from '../../server/notify';
 import { sessionTime, zoneName } from '../../server/time';
 import { isStaff, requireStaff, viewerContext } from '../../server/viewer';
 import { useClub } from '../root';
+import { unbroken } from '../words';
 import type { Route } from './+types/session';
 import { BookButton, Places } from './schedule';
 
@@ -117,7 +118,7 @@ function People({ title, names, hidden }: { title: string; names: string[]; hidd
       </Title>
       <List>
         {names.map((name, i) => (
-          <List.Item key={i}>{name}</List.Item>
+          <List.Item key={i}>{unbroken(name)}</List.Item>
         ))}
       </List>
       {hidden > 0 && (
@@ -148,7 +149,7 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
           </Text>
           {session.host && (
             <Text>
-              With your {words.host.one}, {session.host}
+              With your {words.host.one}, {unbroken(session.host)}
             </Text>
           )}
           <Places session={session} />

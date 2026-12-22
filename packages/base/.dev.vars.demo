@@ -1,0 +1,6 @@
+# Only for the browser tests, which run against a throwaway local database.
+BETTER_AUTH_SECRET=kR7vQ2mX9pLw4TzN8bYcH3sJ6fGdA1eU5oIiVxZt0Wq
+OWNER_EMAIL=owner@example.com
+EMAIL_FROM=club@example.com
+PUBLIC_ORIGIN=http://localhost:5292
+CLUB={"name":"LibreClub Demo","timeZone":"America/Los_Angeles","demo":true,"color":"teal","words":{"session":{"one":"class","many":"classes"},"host":{"one":"coach","many":"coaches"}}}

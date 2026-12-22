@@ -2,8 +2,15 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'e2e',
-  // One story told in order, against one database.
-  workers: 1,
-  use: { ...devices['Pixel 7'], baseURL: 'http://localhost:5291', trace: 'retain-on-failure' },
-  webServer: { command: 'node e2e/serve.ts', url: 'http://localhost:5291/health', reuseExistingServer: false },
+  // Each file is one story told in order, against its own server and database.
+  workers: 2,
+  use: { ...devices['Pixel 7'], trace: 'retain-on-failure' },
+  projects: [
+    { name: 'club', testMatch: 'club.test.ts', use: { baseURL: 'http://localhost:5291' } },
+    { name: 'demo', testMatch: 'demo.test.ts', use: { baseURL: 'http://localhost:5292' } },
+  ],
+  webServer: [
+    { command: 'node e2e/serve.ts e2e 5291', url: 'http://localhost:5291/health', reuseExistingServer: false },
+    { command: 'node e2e/serve.ts demo 5292', url: 'http://localhost:5292/health', reuseExistingServer: false },
+  ],
 });

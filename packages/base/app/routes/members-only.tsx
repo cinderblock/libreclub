@@ -1,6 +1,7 @@
 import { Anchor, Box, Container, Group, ScrollArea, Text } from '@mantine/core';
 import { NavLink, Outlet } from 'react-router';
 import { identify, isStaff, viewerContext } from '../../server/viewer';
+import { DemoBanner } from '../demo';
 import { useClub } from '../root';
 import type { Route } from './+types/members-only';
 
@@ -14,7 +15,8 @@ export const middleware: Route.MiddlewareFunction[] = [
 ];
 
 export function loader({ context }: Route.LoaderArgs) {
-  return { staff: isStaff(context.get(viewerContext)) };
+  const viewer = context.get(viewerContext);
+  return { staff: isStaff(viewer), role: viewer.role };
 }
 
 function NavItem({ to, children }: { to: string; children: string }) {
@@ -30,9 +32,10 @@ function NavItem({ to, children }: { to: string; children: string }) {
 }
 
 export default function MembersOnly({ loaderData }: Route.ComponentProps) {
-  const { name, words } = useClub();
+  const { name, words, demo } = useClub();
   return (
     <>
+      {demo && <DemoBanner role={loaderData.role} />}
       <Box component="header" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
         <Container size="sm" pt="sm">
           <Text fw={800} size="lg">

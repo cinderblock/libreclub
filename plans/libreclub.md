@@ -11,7 +11,8 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - A generic base with the gym part as a module. Names: LibreClub for the base, "the gym module" for the rest.
 - Every club hosts its own copy, on its own Cloudflare account and its own domain. There is no shared backend.
 - `libreclub.tomsawyerlabs.com` is the project's homepage: what LibreClub is and how to set it up. It is not an app. It moves to a `.dev` or `.app` domain later.
-- The demo app gets its own hostname, separate from the homepage (Cameron picks it).
+- The demo app is `demo.libreclub.tomsawyerlabs.com`, separate from the homepage, so it can become `demo.` on the later domain.
+- Demo visitors pick member, coach, or owner with no sign-in. Sample data resets every night, and email is off.
 
 ## Architecture
 
@@ -33,8 +34,9 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - [x] Booking, waitlist with automatic promotion, capacity changes, cancelling a session or series
 - [x] Members, roles, name privacy
 - [x] Emails: sign-in, off the waitlist, session cancelled, series ended
-- [ ] Homepage
-- [ ] Demo app: a demo mode and its own deployment (needs approval; see below)
+- [x] Demo mode: `"demo": true` in `CLUB` (`server/demo.ts`)
+- [ ] Homepage (current)
+- [ ] Deploy the homepage and the demo (each needs Cameron's yes on the exact Cloudflare changes, including rate limiting for the demo)
 - [ ] Setup and update guide for a club on its own Cloudflare account, tested on a clean account
 - [ ] PWA: manifest, icons, offline page
 - [ ] Web push, session reminders, and choosing which notifications to get

@@ -22,8 +22,12 @@ export const appContext = createContext<App>();
 export function createApp(env: Env, waitUntil: App['waitUntil'], origin: string): App {
   const club = parseClub(env.CLUB);
   const db = drizzle(env.DB, { schema });
-  const email = new CloudflareEmailSender(env.EMAIL, { name: club.name, email: env.EMAIL_FROM });
+  // A demo never sends email, or strangers could use it to write to anyone.
+  const email: EmailSender = club.demo
+    ? { send: async () => {} }
+    : new CloudflareEmailSender(env.EMAIL, { name: club.name, email: env.EMAIL_FROM });
   const auth = createAuth({
+    d1: env.DB,
     db,
     club,
     email,

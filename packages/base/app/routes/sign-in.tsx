@@ -1,8 +1,13 @@
 import { Alert, Button, Container, Divider, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { data, redirect, useSearchParams } from 'react-router';
+import { z } from 'zod';
+import { appContext } from '../../server/context';
+import { demoRoles } from '../../server/demo';
 import { authClient } from '../auth-client';
+import { DemoSignIn } from '../demo';
 import { useClub } from '../root';
+import type { Route } from './+types/sign-in';
 
 /** Only paths on this site, so a crafted link can't send people elsewhere after they sign in. */
 export function safeNext(next: string | null): string {
@@ -11,7 +16,21 @@ export function safeNext(next: string | null): string {
   return url.origin === 'https://here.invalid' && next.startsWith('/') ? url.pathname + url.search : '/';
 }
 
+/** Only demo visitors sign in here. Everyone else goes through better-auth. */
+export async function action({ context, request }: Route.ActionArgs) {
+  const { auth, club } = context.get(appContext);
+  if (!club.demo) throw data(null, { status: 404 });
+  const role = z.enum(demoRoles).safeParse((await request.formData()).get('role'));
+  if (!role.success) throw data('Bad request', { status: 400 });
+  const { headers } = await auth.api.signInDemo({ body: { role: role.data }, returnHeaders: true });
+  return redirect(safeNext(new URL(request.url).searchParams.get('next')), { headers });
+}
+
 export default function SignIn() {
+  return useClub().demo ? <DemoSignIn /> : <MemberSignIn />;
+}
+
+function MemberSignIn() {
   const club = useClub();
   const [params] = useSearchParams();
   const next = safeNext(params.get('next'));

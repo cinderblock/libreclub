@@ -27,6 +27,10 @@ bun run dev
 
 Open http://localhost:5290 and sign in as `OWNER_EMAIL`. Emails aren't sent in development: the terminal shows the path of a file with each one. The server also listens on your network, but passkeys only work on `localhost` or over HTTPS.
 
+### Demo mode
+
+Set `"demo": true` in `CLUB` to let anyone look around as a member, a coach, or the owner without signing in. The sample data resets every night, and no email is sent. Demo mode refuses to reset a database that holds a real club. To try it locally, copy `.dev.vars.demo` over `.dev.vars` and use a new database.
+
 ## Checks
 
 `bun run check` runs formatting, lint, types, unit tests, and a build. `bun run --cwd packages/base test:e2e` runs the browser tests (once: `bunx playwright install chromium-headless-shell`).

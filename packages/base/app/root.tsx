@@ -25,8 +25,8 @@ import { appContext } from '../server/context';
 import type { Route } from './+types/root';
 
 export function loader({ context }: Route.LoaderArgs) {
-  const { name, color, words } = context.get(appContext).club;
-  return { name, color, words };
+  const { name, color, words, demo } = context.get(appContext).club;
+  return { name, color, words, demo };
 }
 
 export const meta: Route.MetaFunction = ({ loaderData }) => [{ title: loaderData?.name ?? 'LibreClub' }];
@@ -48,7 +48,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <Meta />
         <Links />
       </head>
-      <body>
+      <body style={{ overflowWrap: 'break-word' }}>
         <MantineProvider defaultColorScheme="auto" theme={createTheme({ primaryColor: color, defaultRadius: 'md' })}>
           {children}
         </MantineProvider>

@@ -13,12 +13,14 @@ function setup() {
   const sent: OutgoingEmail[] = [];
   const pending: Promise<unknown>[] = [];
   const auth = createAuth({
+    d1: env.DB,
     db: drizzle(env.DB, { schema }),
     club: {
       name: 'Test Club',
       timeZone: 'UTC',
       color: 'blue',
       words: { session: { one: 'class', many: 'classes' }, host: { one: 'coach', many: 'coaches' } },
+      demo: false,
     },
     email: { send: async email => void sent.push(email) },
     origin,

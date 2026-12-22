@@ -6,7 +6,7 @@ import { appContext } from '../../server/context';
 import { authUser, member, roles, type Role } from '../../server/schema';
 import { requireStaff, viewerContext } from '../../server/viewer';
 import { useClub } from '../root';
-import { capitalize } from '../words';
+import { capitalize, unbroken } from '../words';
 import type { Route } from './+types/manage-members';
 
 export async function loader({ context }: Route.LoaderArgs) {
@@ -82,7 +82,7 @@ export default function ManageMembers({ loaderData, actionData }: Route.Componen
       )}
       {actionData?.added && (
         <Alert role="status">
-          {actionData.added.name} can now sign in to {club.name} with their email address.
+          {unbroken(actionData.added.name)} can now sign in to {club.name} with their email address.
         </Alert>
       )}
       <Form method="post" key={actionData?.added?.id}>
@@ -98,7 +98,7 @@ export default function ManageMembers({ loaderData, actionData }: Route.Componen
         <Card key={person.id} withBorder padding="sm">
           <Group justify="space-between">
             <div>
-              <Text fw={600}>{person.name}</Text>
+              <Text fw={600}>{unbroken(person.name)}</Text>
               <Text size="sm" c="dimmed">
                 {person.email}
               </Text>

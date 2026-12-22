@@ -9,7 +9,7 @@ import { clubToday, endSeries, extendSchedule } from '../../server/schedule';
 import { authUser, member, sessionTemplate } from '../../server/schema';
 import { requireStaff } from '../../server/viewer';
 import { useClub } from '../root';
-import { capitalize } from '../words';
+import { capitalize, unbroken } from '../words';
 import type { Route } from './+types/manage-series';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -104,7 +104,7 @@ export default function ManageSeries({ loaderData, actionData }: Route.Component
               </Text>
               <Text size="sm" c="dimmed">
                 {row.capacity} {row.capacity === 1 ? 'spot' : 'spots'}
-                {row.host && ` · ${row.host}`}
+                {row.host && ` · ${unbroken(row.host)}`}
                 {row.startsOn && ` · Starts ${row.startsOn}`}
               </Text>
             </div>
@@ -189,7 +189,7 @@ export default function ManageSeries({ loaderData, actionData }: Route.Component
                 </Chip>
                 {hosts.map(host => (
                   <Chip key={host.id} name="hostId" value={host.id}>
-                    {host.name}
+                    {unbroken(host.name)}
                   </Chip>
                 ))}
               </Group>

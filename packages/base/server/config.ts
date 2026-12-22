@@ -30,6 +30,8 @@ const clubSchema = z.object({
   ]),
   /** What this club calls things. The code always says "session" and "host". Lowercase. */
   words: z.object({ session: word, host: word }),
+  /** Opens the site to everyone, on sample data that is deleted and replaced every night. */
+  demo: z.boolean().default(false),
 });
 
 export type Club = z.infer<typeof clubSchema>;
