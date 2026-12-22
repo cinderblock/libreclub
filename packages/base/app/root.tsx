@@ -9,6 +9,7 @@ import {
   Stack,
   Text,
   Title,
+  type CSSVariablesResolver,
 } from '@mantine/core';
 import type { ReactNode } from 'react';
 import {
@@ -37,6 +38,14 @@ export function useClub() {
   return club;
 }
 
+// Mantine's defaults put white text on light colors, and gray text that is too pale to read easily.
+const readable = { primaryShade: { light: 9, dark: 8 }, autoContrast: true } as const;
+const darkerDimmed: CSSVariablesResolver = () => ({
+  variables: {},
+  light: { '--mantine-color-dimmed': 'var(--mantine-color-gray-7)' },
+  dark: {},
+});
+
 export function Layout({ children }: { children: ReactNode }) {
   const color = useRouteLoaderData<typeof loader>('root')?.color ?? 'gray';
   return (
@@ -49,7 +58,11 @@ export function Layout({ children }: { children: ReactNode }) {
         <Links />
       </head>
       <body style={{ overflowWrap: 'break-word' }}>
-        <MantineProvider defaultColorScheme="auto" theme={createTheme({ primaryColor: color, defaultRadius: 'md' })}>
+        <MantineProvider
+          defaultColorScheme="auto"
+          theme={createTheme({ primaryColor: color, defaultRadius: 'md', ...readable })}
+          cssVariablesResolver={darkerDimmed}
+        >
           {children}
         </MantineProvider>
         <ScrollRestoration />
