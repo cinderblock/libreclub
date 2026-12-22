@@ -8,9 +8,12 @@ import { tellSeriesEnded } from '../../server/notify';
 import { clubToday, endSeries, extendSchedule } from '../../server/schedule';
 import { authUser, member, sessionTemplate } from '../../server/schema';
 import { requireStaff } from '../../server/viewer';
-import { useClub } from '../root';
+import { useFormKey } from '../form-key';
+import { pageTitle, useClub } from '../root';
 import { capitalize, unbroken } from '../words';
 import type { Route } from './+types/manage-series';
+
+export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Weekly schedule');
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -38,7 +41,10 @@ export async function loader({ context }: Route.LoaderArgs) {
         time: Temporal.PlainTime.from(row.startTime).toLocaleString('en-US', { hour: 'numeric', minute: '2-digit' }),
         durationMinutes: row.durationMinutes,
         host: hosts.find(host => host.id === row.hostId)?.name,
-        startsOn: row.startsOn > today ? row.startsOn : undefined,
+        startsOn:
+          row.startsOn > today
+            ? Temporal.PlainDate.from(row.startsOn).toLocaleString('en-US', { month: 'short', day: 'numeric' })
+            : undefined,
       })),
   };
 }
@@ -70,7 +76,7 @@ export async function action({ context, request }: Route.ActionArgs) {
       }
       const [row] = await app.db.insert(sessionTemplate).values(parsed.data).returning({ id: sessionTemplate.id });
       await extendSchedule(app.d1, app.club.timeZone, now);
-      return { problem: undefined, added: row!.id };
+      return { problem: undefined, added: { id: row!.id, title: parsed.data.title } };
     }
     case 'end': {
       const id = Number(form.get('id'));
@@ -89,6 +95,7 @@ export default function ManageSeries({ loaderData, actionData }: Route.Component
   const { series, hosts, today } = loaderData;
   const { words } = useClub();
   const [ending, setEnding] = useState<number>();
+  const formKey = useFormKey(actionData?.added?.id);
   const busy = useNavigation().state !== 'idle';
   return (
     <Stack>
@@ -96,11 +103,11 @@ export default function ManageSeries({ loaderData, actionData }: Route.Component
       {series.length === 0 && <Text>Nothing repeats yet. Add the first one below.</Text>}
       {series.map(row => (
         <Card key={row.id} withBorder padding="sm">
-          <Group justify="space-between" align="flex-start">
+          <Group justify="space-between" align="flex-start" wrap="nowrap">
             <div>
               <Text fw={600}>{row.title}</Text>
               <Text size="sm">
-                {row.days} at {row.time}, {row.durationMinutes} min
+                {row.days} at {unbroken(row.time)}, {unbroken(`${row.durationMinutes} min`)}
               </Text>
               <Text size="sm" c="dimmed">
                 {row.capacity} {row.capacity === 1 ? 'spot' : 'spots'}
@@ -108,26 +115,11 @@ export default function ManageSeries({ loaderData, actionData }: Route.Component
                 {row.startsOn && ` · Starts ${row.startsOn}`}
               </Text>
             </div>
-            {ending === row.id ? (
-              <Form method="post" onSubmit={() => setEnding(undefined)}>
-                <input type="hidden" name="id" value={row.id} />
-                <Text size="sm" mb="xs">
-                  This cancels every upcoming one and emails whoever is booked.
-                </Text>
-                <Group>
-                  <Button type="submit" name="intent" value="end" color="red" size="xs">
-                    Yes, end it
-                  </Button>
-                  <Button variant="default" size="xs" onClick={() => setEnding(undefined)}>
-                    Keep it
-                  </Button>
-                </Group>
-              </Form>
-            ) : (
+            {ending !== row.id && (
               <Button
-                variant="subtle"
+                variant="light"
                 color="red"
-                size="xs"
+                style={{ flexShrink: 0 }}
                 onClick={() => setEnding(row.id)}
                 aria-label={`End ${row.title}, ${row.days} at ${row.time}`}
               >
@@ -135,6 +127,22 @@ export default function ManageSeries({ loaderData, actionData }: Route.Component
               </Button>
             )}
           </Group>
+          {ending === row.id && (
+            <Form method="post" onSubmit={() => setEnding(undefined)}>
+              <input type="hidden" name="id" value={row.id} />
+              <Text size="sm" my="xs">
+                This cancels every upcoming {words.session.one} and emails everyone booked or waiting.
+              </Text>
+              <Group>
+                <Button type="submit" name="intent" value="end" color="red">
+                  Yes, end it
+                </Button>
+                <Button variant="default" onClick={() => setEnding(undefined)}>
+                  Keep it
+                </Button>
+              </Group>
+            </Form>
+          )}
         </Card>
       ))}
 
@@ -146,11 +154,11 @@ export default function ManageSeries({ loaderData, actionData }: Route.Component
           {actionData.problem}
         </Alert>
       )}
-      {/* A new key after each success clears the form. */}
-      <Form method="post" key={actionData?.added}>
+      {actionData?.added && <Alert role="status">{actionData.added.title} is on the schedule.</Alert>}
+      <Form method="post" key={formKey}>
         <Stack align="flex-start">
           <TextInput label="Name" name="title" required maxLength={80} />
-          <Input.Wrapper label="Days" labelElement="div" role="group" aria-label="Days">
+          <Input.Wrapper withAsterisk label="Days" labelElement="div" role="group" aria-label="Days">
             <Chip.Group multiple>
               <Group gap="xs">
                 {DAYS.map((day, i) => (

@@ -16,6 +16,9 @@ test('a visitor looks around as a member, then as the owner', async ({ page }) =
   await expect(page.getByText('You’re booked')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Cancel:/ })).toBeVisible();
   await shot(page, 'demo-schedule');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await shot(page, 'demo-schedule-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
 
   await page.getByRole('link', { name: 'Me', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Morgan Reyes' })).toBeVisible();
@@ -25,7 +28,19 @@ test('a visitor looks around as a member, then as the owner', async ({ page }) =
   await page.getByRole('button', { name: 'Look around as the owner' }).click();
   await expect(page.getByText('Owner view')).toBeVisible();
   await page.getByRole('link', { name: 'Members' }).click();
-  await expect(page.getByRole('radiogroup', { name: 'Role for Aisha Khan' })).toBeVisible();
+  const role = page.getByRole('radiogroup', { name: 'Role for Aisha Khan' });
+  await expect(role.getByText('Coach')).toBeVisible();
+  // Making someone an owner asks first.
+  await role.getByText('Owner').click();
+  await shot(page, 'demo-members');
+  await page.getByRole('button', { name: 'Keep it' }).click();
+  await expect(role.getByRole('radio', { name: 'Member' })).toBeChecked();
+  // Every link in the menu fits on a small phone.
+  await page.setViewportSize({ width: 360, height: 700 });
+  await expect(page.getByRole('link', { name: 'Me', exact: true })).toBeInViewport({ ratio: 1 });
+  await page.getByRole('link', { name: 'Weekly classes' }).click();
+  await expect(page.getByRole('heading', { name: 'Weekly classes' })).toBeVisible();
+  await shot(page, 'demo-series');
 });
 
 test('the demo offers no emailed links or passkeys', async ({ request, baseURL }) => {

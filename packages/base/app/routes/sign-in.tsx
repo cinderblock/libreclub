@@ -6,7 +6,7 @@ import { appContext } from '../../server/context';
 import { demoRoles } from '../../server/demo';
 import { authClient } from '../auth-client';
 import { DemoSignIn } from '../demo';
-import { useClub } from '../root';
+import { pageTitle, useClub } from '../root';
 import type { Route } from './+types/sign-in';
 
 /** Only paths on this site, so a crafted link can't send people elsewhere after they sign in. */
@@ -15,6 +15,8 @@ export function safeNext(next: string | null): string {
   const url = new URL(next, 'https://here.invalid');
   return url.origin === 'https://here.invalid' && next.startsWith('/') ? url.pathname + url.search : '/';
 }
+
+export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Sign in');
 
 /** Only demo visitors sign in here. Everyone else goes through better-auth. */
 export async function action({ context, request }: Route.ActionArgs) {
@@ -82,15 +84,19 @@ function MemberSignIn() {
         {sent ? (
           <Alert role="status" title="Check your email">
             If {email} belongs to a member, a sign-in link is on its way. It works for 15 minutes.
-            <Button variant="subtle" size="compact-sm" mt="xs" display="block" onClick={() => setSent(false)}>
+            <Button variant="subtle" size="compact-sm" px={0} mt="xs" display="block" onClick={() => setSent(false)}>
               Use a different address
             </Button>
           </Alert>
         ) : (
           <>
+            <Text>First time here? Use the email address you gave {club.name}.</Text>
             <Button size="md" onClick={usePasskey} loading={busy === 'passkey'} disabled={busy === 'link'}>
               Sign in with a passkey
             </Button>
+            <Text size="sm" c="dimmed">
+              Uses your face, fingerprint, or device PIN. You can add one on your Me page.
+            </Text>
             <Divider label="or" />
             <form onSubmit={sendLink}>
               <Stack>
@@ -108,9 +114,6 @@ function MemberSignIn() {
                 </Button>
               </Stack>
             </form>
-            <Text size="sm" c="dimmed">
-              First time here? Use the email address you gave {club.name}, then add a passkey.
-            </Text>
           </>
         )}
       </Stack>

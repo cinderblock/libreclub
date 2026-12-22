@@ -34,6 +34,9 @@ export async function identify(context: Context, request: Request): Promise<stri
 
 export function requireStaff(context: Context): Viewer {
   const viewer = context.get(viewerContext);
-  if (!isStaff(viewer)) throw data('Only staff can do this.', { status: 403 });
+  if (!isStaff(viewer)) {
+    const { host } = context.get(appContext).club.words;
+    throw data(`Only ${host.many} and owners can do this.`, { status: 403 });
+  }
   return viewer;
 }

@@ -1,13 +1,17 @@
 import { Alert, Button, Card, Group, SegmentedControl, Stack, Text, TextInput, Title } from '@mantine/core';
 import { eq } from 'drizzle-orm';
+import { useState } from 'react';
 import { data, Form, useFetcher, useNavigation } from 'react-router';
 import { z } from 'zod';
 import { appContext } from '../../server/context';
 import { authUser, member, roles, type Role } from '../../server/schema';
 import { requireStaff, viewerContext } from '../../server/viewer';
-import { useClub } from '../root';
-import { capitalize, unbroken } from '../words';
+import { useFormKey } from '../form-key';
+import { pageTitle, useClub } from '../root';
+import { capitalize, roleWord, unbroken } from '../words';
 import type { Route } from './+types/manage-members';
+
+export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Members');
 
 export async function loader({ context }: Route.LoaderArgs) {
   const viewer = requireStaff(context);
@@ -57,20 +61,52 @@ export async function action({ context, request }: Route.ActionArgs) {
 
 function RolePicker({ id, name, role }: { id: string; name: string; role: Role }) {
   const fetcher = useFetcher();
+  const { words } = useClub();
+  const [asking, setAsking] = useState<Role>();
+  const save = (value: Role) => {
+    setAsking(undefined);
+    void fetcher.submit({ intent: 'role', id, role: value }, { method: 'post' });
+  };
   return (
-    <SegmentedControl
-      size="xs"
-      aria-label={`Role for ${name}`}
-      data={roles.toReversed().map(value => ({ value, label: capitalize(value) }))}
-      value={(fetcher.formData?.get('role') as Role | undefined) ?? role}
-      onChange={value => fetcher.submit({ intent: 'role', id, role: value }, { method: 'post' })}
-    />
+    <Stack gap="xs">
+      <Group gap="xs">
+        <SegmentedControl
+          aria-label={`Role for ${name}`}
+          data={roles.toReversed().map(value => ({ value, label: capitalize(roleWord(value, words)) }))}
+          value={asking ?? (fetcher.formData?.get('role') as Role | undefined) ?? role}
+          onChange={value => (value === 'owner' || role === 'owner' ? setAsking(value) : save(value))}
+        />
+        {fetcher.state === 'idle' && fetcher.data && !asking && (
+          <Text size="sm" role="status">
+            Saved
+          </Text>
+        )}
+      </Group>
+      {asking && asking !== role && (
+        <div>
+          <Text size="sm" mb="xs">
+            {asking === 'owner'
+              ? `Make ${unbroken(name)} an owner? Owners can change everyone’s role, including yours.`
+              : `Stop ${unbroken(name)} being an owner?`}
+          </Text>
+          <Group gap="xs">
+            <Button color="red" onClick={() => save(asking)}>
+              {asking === 'owner' ? 'Yes, make owner' : 'Yes, change it'}
+            </Button>
+            <Button variant="default" onClick={() => setAsking(undefined)}>
+              Keep it
+            </Button>
+          </Group>
+        </div>
+      )}
+    </Stack>
   );
 }
 
 export default function ManageMembers({ loaderData, actionData }: Route.ComponentProps) {
   const { people, viewer } = loaderData;
-  const club = useClub();
+  const { words } = useClub();
+  const formKey = useFormKey(actionData?.added?.id);
   const busy = useNavigation().state !== 'idle';
   return (
     <Stack>
@@ -82,13 +118,14 @@ export default function ManageMembers({ loaderData, actionData }: Route.Componen
       )}
       {actionData?.added && (
         <Alert role="status">
-          {unbroken(actionData.added.name)} can now sign in to {club.name} with their email address.
+          {unbroken(actionData.added.name)} can now sign in. No email was sent, so tell them to come to this site and
+          use their email address.
         </Alert>
       )}
-      <Form method="post" key={actionData?.added?.id}>
+      <Form method="post" key={formKey}>
         <Group align="flex-end">
-          <TextInput label="Name" name="name" required maxLength={80} />
-          <TextInput label="Email" name="email" type="email" required />
+          <TextInput label="Name" name="name" required maxLength={80} flex={{ base: '1 0 100%', xs: 1 }} />
+          <TextInput label="Email" name="email" type="email" required flex={{ base: '1 0 100%', xs: 1 }} />
           <Button type="submit" name="intent" value="add" loading={busy}>
             Add member
           </Button>
@@ -106,7 +143,7 @@ export default function ManageMembers({ loaderData, actionData }: Route.Componen
             {viewer.owner && person.id !== viewer.id ? (
               <RolePicker id={person.id} name={person.name} role={person.role} />
             ) : (
-              <Text size="sm">{capitalize(person.role)}</Text>
+              <Text size="sm">{capitalize(roleWord(person.role, words))}</Text>
             )}
           </Group>
         </Card>

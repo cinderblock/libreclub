@@ -149,9 +149,11 @@ footer {
   .pitch {
     padding-bottom: 4rem;
   }
+  .hero picture {
+    align-self: end;
+  }
   .phone {
     height: 36rem;
-    align-self: end;
     margin-top: 3.5rem;
   }
   .columns {

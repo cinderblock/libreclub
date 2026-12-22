@@ -21,9 +21,18 @@ export function loader({ context }: Route.LoaderArgs) {
 
 function NavItem({ to, children }: { to: string; children: string }) {
   return (
-    <Anchor component={NavLink} to={to} end c="inherit" underline="never" py="xs" style={{ whiteSpace: 'nowrap' }}>
+    <Anchor
+      component={NavLink}
+      to={to}
+      end
+      c="inherit"
+      underline="never"
+      py="xs"
+      px={4}
+      style={{ whiteSpace: 'nowrap' }}
+    >
       {({ isActive }: { isActive: boolean }) => (
-        <Text span fw={isActive ? 700 : 400} c={isActive ? undefined : 'dimmed'}>
+        <Text span fz={{ base: 'sm', xs: 'md' }} fw={isActive ? 700 : 400} c={isActive ? undefined : 'dimmed'}>
           {children}
         </Text>
       )}
@@ -41,8 +50,8 @@ export default function MembersOnly({ loaderData }: Route.ComponentProps) {
           <Text fw={800} size="lg">
             {name}
           </Text>
-          <ScrollArea type="never">
-            <Group component="nav" aria-label="Main" gap="lg" wrap="nowrap">
+          <ScrollArea type="never" mx={-8}>
+            <Group component="nav" aria-label="Main" gap="xs" wrap="nowrap" p={4}>
               <NavItem to="/">Schedule</NavItem>
               {loaderData.staff && <NavItem to="/manage/series">{`Weekly ${words.session.many}`}</NavItem>}
               {loaderData.staff && <NavItem to="/manage/members">Members</NavItem>}

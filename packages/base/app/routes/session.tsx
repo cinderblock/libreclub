@@ -6,8 +6,8 @@ import { appContext } from '../../server/context';
 import { tellCancelled, tellPromoted } from '../../server/notify';
 import { sessionTime, zoneName } from '../../server/time';
 import { isStaff, requireStaff, viewerContext } from '../../server/viewer';
-import { useClub } from '../root';
-import { unbroken } from '../words';
+import { pageTitle, useClub } from '../root';
+import { capitalize, unbroken } from '../words';
 import type { Route } from './+types/session';
 import { BookButton, Places } from './schedule';
 
@@ -17,6 +17,9 @@ interface Place {
   status: 'booked' | 'waitlisted';
   showOnLists: number;
 }
+
+export const meta: Route.MetaFunction = ({ loaderData, matches }) =>
+  pageTitle(matches, loaderData?.session.title ?? 'Not found');
 
 export async function loader({ context, params }: Route.LoaderArgs) {
   const { club, d1 } = context.get(appContext);
@@ -49,11 +52,10 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 
   const staff = isStaff(viewer);
   // Names of people who chose to be private never leave the server, except to staff and themselves.
-  const list = (status: Place['status']) => {
-    const people = places.filter(place => place.status === status);
-    const visible = people.filter(place => staff || place.memberId === viewer.id || place.showOnLists);
-    return { names: visible.map(place => place.name), hidden: people.length - visible.length };
-  };
+  const list = (status: Place['status']) =>
+    places
+      .filter(place => place.status === status)
+      .map(place => (staff || place.memberId === viewer.id || place.showOnLists ? place.name : null));
   return {
     session: {
       ...row,
@@ -80,10 +82,10 @@ export async function action({ context, params, request }: Route.ActionArgs) {
   switch (form.get('intent')) {
     case 'capacity': {
       const capacity = Number(form.get('capacity'));
-      if (!Number.isInteger(capacity) || capacity < 1) return { problem: 'Enter at least 1 spot.' };
+      if (!Number.isInteger(capacity) || capacity < 1) return { problem: 'Enter at least 1 spot.', saved: undefined };
       const { promoted } = await setCapacity(app.d1, id, capacity, now);
       app.waitUntil(tellPromoted(app, id, promoted));
-      return { problem: undefined };
+      return { problem: undefined, saved: { promoted: promoted.length } };
     }
     case 'cancel-session': {
       const [cancelled, affected] = await app.d1.batch<{ memberId: string }>([
@@ -94,7 +96,8 @@ export async function action({ context, params, request }: Route.ActionArgs) {
           .prepare(`SELECT member_id AS memberId FROM booking WHERE session_id = ? AND status <> 'cancelled'`)
           .bind(id),
       ]);
-      if (cancelled!.meta.changes === 0) return { problem: 'It has already started or been cancelled.' };
+      if (cancelled!.meta.changes === 0)
+        return { problem: 'It has already started or been cancelled.', saved: undefined };
       app.waitUntil(
         tellCancelled(
           app,
@@ -102,19 +105,22 @@ export async function action({ context, params, request }: Route.ActionArgs) {
           affected!.results.map(person => person.memberId),
         ),
       );
-      return { problem: undefined };
+      return { problem: undefined, saved: undefined };
     }
     default:
       throw data('Bad request', { status: 400 });
   }
 }
 
-function People({ title, names, hidden }: { title: string; names: string[]; hidden: number }) {
-  if (names.length + hidden === 0) return null;
+/** People in order. A null is someone who chose not to share their name. */
+function Booked({ people }: { people: (string | null)[] }) {
+  if (people.length === 0) return null;
+  const names = people.filter(name => name !== null);
+  const hidden = people.length - names.length;
   return (
     <section>
       <Title order={2} size="h4">
-        {title} ({names.length + hidden})
+        Booked ({people.length})
       </Title>
       <List>
         {names.map((name, i) => (
@@ -127,6 +133,23 @@ function People({ title, names, hidden }: { title: string; names: string[]; hidd
           their name
         </Text>
       )}
+    </section>
+  );
+}
+
+/** Numbered, with a line for each hidden name, so everyone can see their place in line. */
+function Waitlist({ people }: { people: (string | null)[] }) {
+  if (people.length === 0) return null;
+  return (
+    <section>
+      <Title order={2} size="h4">
+        Waitlist ({people.length})
+      </Title>
+      <List type="ordered">
+        {people.map((name, i) => (
+          <List.Item key={i}>{name === null ? 'Name not shared' : unbroken(name)}</List.Item>
+        ))}
+      </List>
     </section>
   );
 }
@@ -145,14 +168,14 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
         <div>
           <Title order={1}>{session.title}</Title>
           <Text>
-            {session.day}, {session.start} – {session.end} {zone}
+            {session.day}, {unbroken(session.start)} – {unbroken(session.end)} {unbroken(zone)}
           </Text>
           {session.host && (
             <Text>
-              With your {words.host.one}, {unbroken(session.host)}
+              {capitalize(words.host.one)}: {unbroken(session.host)}
             </Text>
           )}
-          <Places session={session} />
+          {session.status === 'scheduled' && <Places session={session} />}
         </div>
         {open && <BookButton session={session} />}
       </Group>
@@ -162,8 +185,8 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
           {actionData.problem}
         </Alert>
       )}
-      <People title="Booked" {...booked} />
-      <People title="Waitlist" {...waitlisted} />
+      <Booked people={booked} />
+      <Waitlist people={waitlisted} />
       {staff && open && (
         <Card withBorder>
           <Stack align="flex-start">
@@ -182,6 +205,13 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
                   Save
                 </Button>
               </Group>
+              {actionData?.saved && !busy && (
+                <Text size="sm" role="status" mt="xs">
+                  Saved.
+                  {actionData.saved.promoted > 0 &&
+                    ` ${actionData.saved.promoted} ${actionData.saved.promoted === 1 ? 'person' : 'people'} moved off the waitlist.`}
+                </Text>
+              )}
             </Form>
             {confirming ? (
               <Form method="post" onSubmit={() => setConfirming(false)}>

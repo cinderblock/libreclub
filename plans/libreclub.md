@@ -47,6 +47,17 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - [ ] Payments, behind a `PaymentProvider` interface
 - [ ] CI, once the repo is public
 
+### From the Gemini 4 Neon review (2026-12-21)
+
+Everything it ranked "before the demo goes public" is done. Still open:
+
+- [ ] Search or filter the member list, fix a wrong email address
+- [ ] Ask the first owner for their name (it starts as the part of the email before the `@`)
+- [ ] Sign-in links that email security scanners open first are used up before the member taps them. Ask for a tap on the page before using the link.
+- [ ] Prompt members to add a passkey after they sign in with a link
+- [ ] One demo visitor can end every class until the nightly reset. Watch whether it happens.
+- [ ] Clearer focus ring on text fields, a skip link, larger tap targets for class titles, and the club's name on "Page not found"
+
 ## Findings
 
 - `@cloudflare/vite-plugin` 2 ignores `wrangler.jsonc` and stops with "Found `wrangler.jsonc` but no `cloudflare.config.ts`". The `cf` CLI replaces Wrangler.

@@ -28,7 +28,7 @@ export async function tellPromoted(app: App, sessionId: number, memberIds: strin
     app,
     memberIds,
     `You're in: ${title}, ${when}`,
-    `A spot opened up, and you're off the waitlist for ${title} on ${when}.\n\nCan't make it? Give up your spot here:\n${url}`,
+    `A spot opened up at ${app.club.name}. You're off the waitlist for ${title} on ${when}.\n\nCan't make it? Cancel your spot here:\n${url}`,
   );
 }
 
@@ -39,7 +39,7 @@ export async function tellCancelled(app: App, sessionId: number, memberIds: stri
     app,
     memberIds,
     `Cancelled: ${title}, ${when}`,
-    `${title} on ${when} has been cancelled.\n\n${app.origin}`,
+    `${title} at ${app.club.name} on ${when} has been cancelled.\n\nSee the schedule:\n${app.origin}`,
   );
 }
 
@@ -48,6 +48,6 @@ export async function tellSeriesEnded(app: App, title: string, memberIds: string
     app,
     memberIds,
     `${title} has ended`,
-    `${title} is no longer on the schedule, so your upcoming ${app.club.words.session.many} in it are cancelled.\n\n${app.origin}`,
+    `${title} is no longer on the schedule at ${app.club.name}. The upcoming ${app.club.words.session.many} you booked or were waiting for are cancelled.\n\nSee the schedule:\n${app.origin}`,
   );
 }

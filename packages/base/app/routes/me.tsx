@@ -8,9 +8,11 @@ import { authPasskey, authUser, member } from '../../server/schema';
 import { sessionTime } from '../../server/time';
 import { viewerContext } from '../../server/viewer';
 import { authClient } from '../auth-client';
-import { useClub } from '../root';
-import { unbroken } from '../words';
+import { pageTitle, useClub } from '../root';
+import { capitalize, unbroken } from '../words';
 import type { Route } from './+types/me';
+
+export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Me');
 
 export async function loader({ context }: Route.LoaderArgs) {
   const { club, d1, db } = context.get(appContext);
@@ -29,7 +31,7 @@ export async function loader({ context }: Route.LoaderArgs) {
     )
     .bind(viewer.id, Date.now())
     .all<{ id: number; title: string; startsAt: number; endsAt: number; status: string }>();
-  const added = new Intl.DateTimeFormat('en-CA', { timeZone: club.timeZone, dateStyle: 'short' });
+  const added = new Intl.DateTimeFormat('en-US', { timeZone: club.timeZone, dateStyle: 'medium' });
   return {
     viewer,
     passkeys: passkeys.map(({ id, name, createdAt }) => ({
@@ -91,7 +93,7 @@ function Passkeys({ passkeys }: { passkeys: Route.ComponentProps['loaderData']['
             {key.added && `, added ${key.added}`}
           </Text>
           {removing === key.id ? (
-            <>
+            <Group gap="xs" wrap="nowrap">
               <Button
                 size="xs"
                 color="red"
@@ -105,11 +107,11 @@ function Passkeys({ passkeys }: { passkeys: Route.ComponentProps['loaderData']['
               <Button size="xs" variant="default" onClick={() => setRemoving(undefined)}>
                 Keep
               </Button>
-            </>
+            </Group>
           ) : (
             <Button
               size="xs"
-              variant="subtle"
+              variant="light"
               color="red"
               onClick={() => setRemoving(key.id)}
               aria-label={`Remove ${key.name}`}
@@ -166,12 +168,12 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
             Profile and privacy
           </Title>
           <TextInput label="Name" name="name" autoComplete="name" defaultValue={viewer.name} required maxLength={80} />
-          <Text size="sm">Signs in as {viewer.email}</Text>
+          <Text size="sm">Signed in as {viewer.email}</Text>
           <Switch
             name="showOnLists"
             defaultChecked={viewer.showOnLists}
             label={`Show my name to other members in ${words.session.many} I book`}
-            description="Staff always see it."
+            description={`${capitalize(words.host.many)} and owners always see it.`}
           />
           <Group>
             <Button type="submit" loading={busy}>
@@ -185,17 +187,20 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
           </Group>
         </Stack>
       </Form>
-      <div>
-        <Button
-          variant="default"
-          onClick={async () => {
-            await authClient.signOut();
-            window.location.assign('/sign-in');
-          }}
-        >
-          Sign out
-        </Button>
-      </div>
+      {/* The demo's banner has a link to switch roles instead. */}
+      {!demo && (
+        <div>
+          <Button
+            variant="default"
+            onClick={async () => {
+              await authClient.signOut();
+              window.location.assign('/sign-in');
+            }}
+          >
+            Sign out
+          </Button>
+        </div>
+      )}
     </Stack>
   );
 }

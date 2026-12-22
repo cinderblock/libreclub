@@ -31,13 +31,16 @@
           </p>
           <p class="small">No sign-up. Look around as a member, a coach, or the owner.</p>
         </div>
-        <img
-          class="phone"
-          src="/schedule.webp"
-          width="780"
-          height="1500"
-          alt="The schedule on a phone. Each class shows its time, its coach, how many spots are left, and a button to book or cancel."
-        />
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/schedule-dark.webp" />
+          <img
+            class="phone"
+            src="/schedule.webp"
+            width="780"
+            height="1500"
+            alt="The schedule on a phone. Each class shows its time, its coach, how many spots are left, and a button to book or cancel."
+          />
+        </picture>
       </div>
     </header>
 
@@ -59,7 +62,9 @@
               <li>Set up a weekly class once, and it stays on the schedule.</li>
               <li>Add your members, and choose who is a coach.</li>
               <li>See who’s booked and who’s waiting.</li>
-              <li>Change the number of spots, or cancel a class. If you cancel, everyone booked gets an email.</li>
+              <li>
+                Change the number of spots, or cancel a class. If you cancel, everyone booked or waiting gets an email.
+              </li>
               <li>Use your own words: classes or sessions, coaches or hosts.</li>
             </ul>
           </div>

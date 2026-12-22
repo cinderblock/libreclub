@@ -48,6 +48,7 @@ test('the owner signs in, adds a weekly class, and adds members', async ({ brows
   await owner.getByLabel('Spots').fill('1');
   await owner.getByRole('button', { name: 'Add' }).click();
   await expect(owner.getByRole('alert')).toHaveText('Pick at least one day.');
+  await expect(owner.getByLabel('Name')).toHaveValue('Noon Strength');
   for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
     await owner.getByText(day, { exact: true }).click();
   await owner.getByRole('radiogroup', { name: 'Coach' }).getByText('owner', { exact: true }).click();
@@ -63,6 +64,12 @@ test('the owner signs in, adds a weekly class, and adds members', async ({ brows
     await owner.getByRole('button', { name: 'Add member' }).click();
     await expect(owner.getByText(`${name} can now sign in`)).toBeVisible();
   }
+  // A failed add after a successful one keeps what was typed.
+  await owner.getByLabel('Name').fill('Ana again');
+  await owner.getByLabel('Email').fill('ana@example.com');
+  await owner.getByRole('button', { name: 'Add member' }).click();
+  await expect(owner.getByRole('alert')).toHaveText('ana@example.com is already a member.');
+  await expect(owner.getByLabel('Name')).toHaveValue('Ana again');
   await shot(owner, 'manage-members');
 });
 
@@ -88,7 +95,9 @@ test('members book, wait, and move up when a spot opens', async ({ browser }) =>
   await expect(owner.getByText('Ana')).toBeVisible();
   await shot(owner, 'session');
 
+  // Ben is waiting, so giving up the spot asks first, even though Ana's page is from before he joined.
   await ana.getByRole('button', { name: /^Cancel: Noon/ }).click();
+  await ana.getByRole('button', { name: 'Yes, cancel' }).click();
   await expect(ana.getByText('You’re booked')).toHaveCount(0);
   await expect.poll(() => emailsTo('ben@example.com').at(-1)!.subject).toMatch(/^You're in: Noon Strength/);
   await ben.reload();
