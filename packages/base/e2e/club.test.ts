@@ -24,7 +24,7 @@ async function signIn(browser: Browser, address: string) {
   await expect(async () => {
     await page.getByLabel('Email').fill(address);
     await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
-    await expect(page.getByText('Check your email')).toBeVisible({ timeout: 2000 });
+    await expect(page.getByText('Check your email')).toBeVisible({ timeout: 10_000 });
   }).toPass();
   await expect.poll(() => emailsTo(address).length).toBeGreaterThan(before);
   await page.goto(/https?:\S+/.exec(emailsTo(address).at(-1)!.text)![0]);

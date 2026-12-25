@@ -35,6 +35,8 @@ export default defineConfig(({ mode = '' }) => ({
     compatibilityDate: '2026-12-01',
     compatibilityFlags: ['nodejs_compat'],
     observability: { enabled: true },
+    // The demo answers only on its own hostname.
+    ...(mode === 'demo-site' ? { workersDev: false, previewUrls: false } : {}),
     // Keeps the coming weeks of sessions filled in.
     triggers: [triggers.scheduled({ schedule: '17 9 * * *' })],
     env: {
