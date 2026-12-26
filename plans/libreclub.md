@@ -38,7 +38,7 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - [x] Emails: sign-in, off the waitlist, session cancelled, series ended
 - [x] Demo mode: `"demo": true` in `CLUB` (`server/demo.ts`)
 - [x] Homepage (in its own repo), reviewed by Gemini 4 Neon
-- [ ] Deploy the homepage and the demo (current)
+- [x] Deploy the homepage and the demo (2026-12-25)
 - [ ] Setup and update guide for a club on its own Cloudflare account, tested on a clean account
 - [ ] PWA: manifest, icons, offline page
 - [ ] Web push, session reminders, and choosing which notifications to get

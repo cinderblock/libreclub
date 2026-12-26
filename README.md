@@ -4,7 +4,7 @@ An open-source, self-hosted app for clubs that run group sessions with limited s
 
 Each club runs its own copy, on its own Cloudflare account and domain, under its own name. There is no central server, and nobody else holds its data.
 
-**Status:** early. Sign-in, the schedule, booking, waitlists, and member management work. It hasn't been deployed yet.
+**Status:** early. Sign-in, the schedule, booking, waitlists, and member management work. There's a [public demo](https://demo.libreclub.tomsawyerlabs.com/), but no club runs on it yet.
 
 ## What it does
 
