@@ -29,6 +29,8 @@ import {
 import { appContext } from '../server/context';
 import type { Route } from './+types/root';
 
+export { shouldRevalidate } from './optimistic';
+
 export function loader({ context }: Route.LoaderArgs) {
   const { name, color, words, demo } = context.get(appContext).club;
   return { name, color, words, demo };

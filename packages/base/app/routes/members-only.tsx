@@ -5,6 +5,8 @@ import { DemoBanner } from '../demo';
 import { useClub } from '../root';
 import type { Route } from './+types/members-only';
 
+export { shouldRevalidate } from '../optimistic';
+
 export const middleware: Route.MiddlewareFunction[] = [
   async ({ context, request }, next) => {
     const cookies = await identify(context, request);

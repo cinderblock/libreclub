@@ -53,6 +53,26 @@ describe('booking', () => {
     expect(await book(db, 999_999, 'a', NOW)).toEqual({ ok: false, reason: 'not-found' });
   });
 
+  it('keeps the host out of their own session, and off its waitlist', async () => {
+    await addMembers('host', 'a');
+    const id = await addSession(1, undefined, 'host');
+    expect(await book(db, id, 'host', NOW)).toEqual({ ok: false, reason: 'hosting' });
+    expect(await book(db, id, 'a', NOW)).toEqual({ ok: true, status: 'booked' });
+    expect(await book(db, id, 'host', NOW)).toEqual({ ok: false, reason: 'hosting' });
+    expect(await statuses(id)).toEqual({ a: 'booked' });
+    const someoneElses = await addSession(1, undefined, 'a');
+    expect(await book(db, someoneElses, 'host', NOW)).toEqual({ ok: true, status: 'booked' });
+  });
+
+  it('lets a host who already had a spot give it up', async () => {
+    await addMembers('host');
+    const id = await addSession(1);
+    await book(db, id, 'host', NOW);
+    await db.prepare(`UPDATE session SET host_id = 'host' WHERE id = ?`).bind(id).run();
+    expect((await cancelBooking(db, id, 'host', NOW)).cancelled).toBe(true);
+    expect(await book(db, id, 'host', NOW)).toEqual({ ok: false, reason: 'hosting' });
+  });
+
   it('fills new spots when capacity grows, and removes nobody when it shrinks', async () => {
     await addMembers('a', 'b', 'c', 'd');
     const id = await addSession(1);

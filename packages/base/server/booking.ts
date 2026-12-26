@@ -8,7 +8,7 @@
 
 export type BookResult =
   | { ok: true; status: 'booked' | 'waitlisted' }
-  | { ok: false; reason: 'already-booked' | 'not-found' | 'cancelled' | 'started' };
+  | { ok: false; reason: 'already-booked' | 'not-found' | 'cancelled' | 'started' | 'hosting' };
 
 /** Moves people off the waitlist, oldest first, into whatever spots are free. */
 function promote(db: D1Database, sessionId: number, now: Date) {
@@ -28,6 +28,7 @@ function promote(db: D1Database, sessionId: number, now: Date) {
 const memberIds = (result: D1Result | undefined) =>
   ((result?.results ?? []) as { memberId: string }[]).map(row => row.memberId);
 
+/** A session's host can't take a spot in it, or wait for one. */
 export async function book(db: D1Database, sessionId: number, memberId: string, now: Date): Promise<BookResult> {
   const row = await db
     .prepare(
@@ -37,7 +38,7 @@ export async function book(db: D1Database, sessionId: number, memberId: string, 
            THEN 'booked' ELSE 'waitlisted' END,
          ?3
        FROM session s
-       WHERE s.id = ?1 AND s.status = 'scheduled' AND s.starts_at > ?3
+       WHERE s.id = ?1 AND s.status = 'scheduled' AND s.starts_at > ?3 AND s.host_id IS NOT ?2
        ON CONFLICT DO NOTHING
        RETURNING status`,
     )
@@ -46,12 +47,13 @@ export async function book(db: D1Database, sessionId: number, memberId: string, 
   if (row) return { ok: true, status: row.status };
 
   const session = await db
-    .prepare(`SELECT status, starts_at AS startsAt FROM session WHERE id = ?`)
+    .prepare(`SELECT status, starts_at AS startsAt, host_id AS hostId FROM session WHERE id = ?`)
     .bind(sessionId)
-    .first<{ status: string; startsAt: number }>();
+    .first<{ status: string; startsAt: number; hostId: string | null }>();
   if (!session) return { ok: false, reason: 'not-found' };
   if (session.status === 'cancelled') return { ok: false, reason: 'cancelled' };
   if (session.startsAt <= now.getTime()) return { ok: false, reason: 'started' };
+  if (session.hostId === memberId) return { ok: false, reason: 'hosting' };
   return { ok: false, reason: 'already-booked' };
 }
 

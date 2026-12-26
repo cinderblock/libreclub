@@ -73,18 +73,25 @@ test('the owner signs in, adds a weekly class, and adds members', async ({ brows
   await shot(owner, 'manage-members');
 });
 
+test('the host is told so, and offered no spot', async () => {
+  await owner.goto('/');
+  await expect(owner.getByText('You’re the coach').first()).toBeVisible();
+  await expect(owner.getByRole('button', { name: /^(Book|Join waitlist)/ })).toHaveCount(0);
+});
+
 test('members book, wait, and move up when a spot opens', async ({ browser }) => {
   ana = await signIn(browser, 'ana@example.com');
   ben = await signIn(browser, 'ben@example.com');
   await expect(ana.getByRole('link', { name: 'Members' })).toHaveCount(0);
 
   await book(ana).click();
-  await expect(ana.getByText('You’re booked')).toBeVisible();
+  await expect(ana.getByText('You’re booked', { exact: true })).toBeVisible();
+  await expect(ana.getByRole('status').filter({ hasText: 'You’re booked: Noon Strength' })).toBeAttached();
   await shot(ana, 'schedule');
 
   await ben.reload();
   await ben.getByRole('button', { name: /^Join waitlist/ }).click();
-  await expect(ben.getByText('On the waitlist')).toBeVisible();
+  await expect(ben.getByText('On the waitlist', { exact: true })).toBeVisible();
 
   // Ana hasn't chosen to share her name, so Ben sees a count and the owner sees a name.
   await ben.getByRole('link', { name: 'Noon Strength' }).first().click();
@@ -97,11 +104,33 @@ test('members book, wait, and move up when a spot opens', async ({ browser }) =>
 
   // Ben is waiting, so giving up the spot asks first, even though Ana's page is from before he joined.
   await ana.getByRole('button', { name: /^Cancel: Noon/ }).click();
+  await expect(ana.getByText('Someone is waiting, so your spot goes to them.')).toBeVisible();
+  await expect(ana.getByText('You’re booked', { exact: true })).toBeVisible();
   await ana.getByRole('button', { name: 'Yes, cancel' }).click();
-  await expect(ana.getByText('You’re booked')).toHaveCount(0);
+  await expect(ana.getByText('You’re booked', { exact: true })).toHaveCount(0);
   await expect.poll(() => emailsTo('ben@example.com').at(-1)!.subject).toMatch(/^You're in: Noon Strength/);
   await ben.reload();
   await expect(ben.getByRole('button', { name: /^Cancel: Noon/ })).toBeVisible();
+});
+
+test('someone who just misses the last spot is told they are waiting instead', async () => {
+  const before = ben.url();
+  await ana.goto('/');
+  await ben.goto('/');
+  await book(ana).click();
+  await expect(ana.getByText('You’re booked', { exact: true })).toBeVisible();
+  // Ben's page still shows the spot as free.
+  await book(ben).click();
+  await expect(ben.getByText('It just filled up, so you’re on the waitlist.')).toBeVisible();
+  await expect(ben.getByText('On the waitlist', { exact: true })).toBeVisible();
+  await shot(ben, 'just-filled');
+  await ben.waitForTimeout(700); // A tap right after another is ignored.
+  await ben.getByRole('button', { name: /^Leave waitlist: Noon/ }).click();
+  await expect(ben.getByText('Left the waitlist', { exact: true })).toBeVisible();
+  await shot(ben, 'left-waitlist');
+  // The note makes room again.
+  await expect(ben.getByText('Left the waitlist', { exact: true })).toBeHidden();
+  await ben.goto(before);
 });
 
 test('members cannot reach staff pages or actions', async () => {
@@ -136,7 +165,9 @@ test('a member adds a passkey and signs in with it', async () => {
   await expect(ana).toHaveURL(/\/sign-in/);
   await shot(ana, 'sign-in');
   await expect(async () => {
-    await ana.getByRole('button', { name: 'Sign in with a passkey' }).click({ timeout: 2000 });
+    // Gone if an earlier try worked, but slowly.
+    const button = ana.getByRole('button', { name: 'Sign in with a passkey' });
+    if (await button.isVisible()) await button.click({ timeout: 2000 });
     await expect(ana.getByRole('heading', { name: 'Schedule' })).toBeVisible({ timeout: 3000 });
   }).toPass();
 });

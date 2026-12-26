@@ -1,11 +1,13 @@
 import { Anchor, Badge, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
-import { data, Link, useFetcher } from 'react-router';
-import { book, cancelBooking } from '../../server/booking';
+import { data, isRouteErrorResponse, Link } from 'react-router';
+import { book, cancelBooking, type BookResult } from '../../server/booking';
 import { appContext } from '../../server/context';
 import { tellPromoted } from '../../server/notify';
 import { clubToday, DAYS_AHEAD } from '../../server/schedule';
 import { sessionTime, zoneName } from '../../server/time';
 import { isStaff, viewerContext } from '../../server/viewer';
+import { BookButton, BookingStatus, Places, useBooking } from '../booking';
+import type { BookingAnswer } from '../optimistic';
 import { pageTitle, useClub } from '../root';
 import { unbroken } from '../words';
 import type { Route } from './+types/schedule';
@@ -21,7 +23,12 @@ interface Row {
   booked: number;
   waiting: number;
   mine: 'booked' | 'waitlisted' | null;
+  hosting: number;
 }
+
+type Listed = Omit<Row, 'hosting'> & { hosting: boolean; day: string; start: string; end: string; started: boolean };
+
+export { shouldRevalidate } from '../optimistic';
 
 export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Schedule');
 
@@ -38,7 +45,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
       `SELECT s.id, s.title, u.name AS host, s.capacity, s.starts_at AS startsAt, s.ends_at AS endsAt, s.status,
          count(CASE WHEN b.status = 'booked' THEN 1 END) AS booked,
          count(CASE WHEN b.status = 'waitlisted' THEN 1 END) AS waiting,
-         max(CASE WHEN b.member_id = ?3 THEN b.status END) AS mine
+         max(CASE WHEN b.member_id = ?3 THEN b.status END) AS mine,
+         s.host_id IS ?3 AS hosting
        FROM session s
        LEFT JOIN auth_user u ON u.id = s.host_id
        LEFT JOIN booking b ON b.session_id = s.id AND b.status <> 'cancelled'
@@ -48,11 +56,18 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     .bind(from.toString(), from.add({ weeks: 1 }).toString(), context.get(viewerContext).id, now.getTime())
     .all<Row>();
 
-  const days: { day: string; sessions: (Row & { start: string; end: string; started: boolean })[] }[] = [];
+  const days: { day: string; sessions: Listed[] }[] = [];
   for (const row of results) {
     const { day, start, end } = sessionTime(new Date(row.startsAt), new Date(row.endsAt), club.timeZone);
     if (days.at(-1)?.day !== day) days.push({ day, sessions: [] });
-    days.at(-1)!.sessions.push({ ...row, start, end, started: row.startsAt <= now.getTime() });
+    days.at(-1)!.sessions.push({
+      ...row,
+      hosting: Boolean(row.hosting),
+      day,
+      start,
+      end,
+      started: row.startsAt <= now.getTime(),
+    });
   }
   const range = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).formatRange(
     new Date(from.toString()),
@@ -62,7 +77,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   return { days, week, lastWeek, range, staff, zone: zoneName(club.timeZone) };
 }
 
-const problems = {
+const problems: Record<Exclude<Extract<BookResult, { ok: false }>['reason'], 'hosting'>, string> = {
   'already-booked': 'You already have a spot.',
   'not-found': 'This is no longer on the schedule.',
   cancelled: 'This has been cancelled.',
@@ -78,7 +93,7 @@ const wouldLoseSpot = (d1: D1Database, session: number, viewer: string) =>
     .bind(session, viewer)
     .first();
 
-export async function action({ context, request }: Route.ActionArgs) {
+export async function action({ context, request }: Route.ActionArgs): Promise<BookingAnswer> {
   const app = context.get(appContext);
   const viewer = context.get(viewerContext);
   const form = await request.formData();
@@ -88,77 +103,34 @@ export async function action({ context, request }: Route.ActionArgs) {
   switch (form.get('intent')) {
     case 'book': {
       const result = await book(app.d1, id, viewer.id, new Date());
-      return { problem: result.ok ? undefined : problems[result.reason], ask: false };
+      if (result.ok) return { mine: result.status };
+      const { host, session } = app.club.words;
+      if (result.reason === 'hosting') return { problem: `You’re the ${host.one} for this ${session.one}.` };
+      return { problem: problems[result.reason] };
     }
     case 'cancel': {
       // Someone waiting gets the spot right away, so there's no taking it back. Checked here because the page may be old.
-      if (!form.has('sure') && (await wouldLoseSpot(app.d1, id, viewer.id))) return { problem: undefined, ask: true };
+      if (!form.has('sure') && (await wouldLoseSpot(app.d1, id, viewer.id))) return { ask: true };
       const { cancelled, promoted } = await cancelBooking(app.d1, id, viewer.id, new Date());
       app.waitUntil(tellPromoted(app, id, promoted));
-      return { problem: cancelled ? undefined : 'It’s too late to give up this spot.', ask: false };
+      return cancelled ? { mine: null } : { problem: 'It’s too late to give up this spot.' };
     }
     default:
       throw data('Bad request', { status: 400 });
   }
 }
 
-export function BookButton({
-  session,
-}: {
-  session: Pick<Row, 'id' | 'title' | 'capacity' | 'booked' | 'waiting' | 'mine'> & { start: string };
-}) {
-  const fetcher = useFetcher<typeof action>();
-  const full = session.booked + session.waiting >= session.capacity;
-  const label =
-    session.mine === 'booked' ? 'Cancel' : session.mine ? 'Leave waitlist' : full ? 'Join waitlist' : 'Book';
-  if (fetcher.data?.ask) {
-    return (
-      <fetcher.Form method="post" action="/?index">
-        <input type="hidden" name="session" value={session.id} />
-        <input type="hidden" name="sure" value="yes" />
-        <Stack gap="xs" w={150}>
-          <Text size="sm">Someone is waiting, so your spot goes to them.</Text>
-          <Button type="submit" name="intent" value="cancel" color="red" loading={fetcher.state !== 'idle'}>
-            Yes, cancel
-          </Button>
-          <Button variant="default" onClick={() => fetcher.reset()}>
-            Keep my spot
-          </Button>
-        </Stack>
-      </fetcher.Form>
-    );
+/** Turns a lost connection into an answer, so the page takes back its guess instead of turning into an error. */
+export async function clientAction({ serverAction }: Route.ClientActionArgs): Promise<BookingAnswer> {
+  try {
+    return await serverAction();
+  } catch (error) {
+    // The demo's limit on changes.
+    if (isRouteErrorResponse(error) && error.status === 429) return { problem: String(error.data), unreachable: true };
+    // A redirect to sign in, or an error the server meant to send.
+    if (error instanceof Response || isRouteErrorResponse(error)) throw error;
+    return { problem: 'Couldn’t connect. Check your connection and try again.', unreachable: true };
   }
-  return (
-    <fetcher.Form method="post" action="/?index" style={{ flexShrink: 0 }}>
-      <input type="hidden" name="session" value={session.id} />
-      <Button
-        type="submit"
-        name="intent"
-        value={session.mine ? 'cancel' : 'book'}
-        variant={session.mine ? 'default' : full ? 'light' : 'filled'}
-        loading={fetcher.state !== 'idle'}
-        aria-label={`${label}: ${session.title}, ${session.start}`}
-      >
-        {label}
-      </Button>
-      {fetcher.data?.problem && (
-        <Text size="sm" c="red" role="alert" mt={4}>
-          {fetcher.data.problem}
-        </Text>
-      )}
-    </fetcher.Form>
-  );
-}
-
-export function Places({ session }: { session: Pick<Row, 'capacity' | 'booked' | 'waiting'> }) {
-  const left = Math.max(0, session.capacity - session.booked);
-  return (
-    <Text size="sm" c="dimmed">
-      {left > 0
-        ? `${left} of ${session.capacity} ${session.capacity === 1 ? 'spot' : 'spots'} left`
-        : `Full${session.waiting ? `, ${session.waiting} waiting` : ''}`}
-    </Text>
-  );
 }
 
 /** A disabled link still answers the keyboard, so at either end this is a disabled button instead. */
@@ -174,6 +146,34 @@ function WeekButton({ week, disabled, children }: { week: number; disabled: bool
     <Button variant="default" component={Link} to={week > 0 ? `/?week=${week}` : '/'}>
       {children}
     </Button>
+  );
+}
+
+function SessionCard({ session }: { session: Listed }) {
+  const booking = useBooking(session);
+  const scheduled = session.status === 'scheduled';
+  return (
+    <Card withBorder padding="sm">
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <div style={{ minWidth: 0 }}>
+          <Anchor fw={600} component={Link} to={`/sessions/${session.id}`} td={scheduled ? undefined : 'line-through'}>
+            {session.title}
+          </Anchor>
+          <Text size="sm">
+            {unbroken(session.start)} – {unbroken(session.end)}
+            {session.host && ` · ${unbroken(session.host)}`}
+          </Text>
+          {scheduled && <Places session={booking.shown} />}
+          {scheduled && <BookingStatus booking={booking} />}
+        </div>
+        {!scheduled && (
+          <Badge color="red" variant="light" style={{ flexShrink: 0 }}>
+            Cancelled
+          </Badge>
+        )}
+        {scheduled && !session.started && <BookButton booking={booking} />}
+      </Group>
+    </Card>
   );
 }
 
@@ -214,37 +214,7 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
             {day}
           </Title>
           {sessions.map(session => (
-            <Card key={session.id} withBorder padding="sm">
-              <Group justify="space-between" wrap="nowrap" align="flex-start">
-                <div style={{ minWidth: 0 }}>
-                  <Anchor
-                    fw={600}
-                    component={Link}
-                    to={`/sessions/${session.id}`}
-                    td={session.status === 'cancelled' ? 'line-through' : undefined}
-                  >
-                    {session.title}
-                  </Anchor>
-                  <Text size="sm">
-                    {unbroken(session.start)} – {unbroken(session.end)}
-                    {session.host && ` · ${unbroken(session.host)}`}
-                  </Text>
-                  {session.status === 'scheduled' && <Places session={session} />}
-                  {session.status === 'scheduled' && session.mine && (
-                    <Badge mt={4} variant="light" color={session.mine === 'booked' ? 'green' : 'yellow'}>
-                      {session.mine === 'booked' ? 'You’re booked' : 'On the waitlist'}
-                    </Badge>
-                  )}
-                </div>
-                {session.status === 'cancelled' ? (
-                  <Badge color="red" variant="light" style={{ flexShrink: 0 }}>
-                    Cancelled
-                  </Badge>
-                ) : (
-                  !session.started && <BookButton session={session} />
-                )}
-              </Group>
-            </Card>
+            <SessionCard key={session.id} session={session} />
           ))}
         </Stack>
       ))}

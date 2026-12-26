@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: path.join(import.meta.dirname, `.run/demo/${name}.png`), fullPage: true });
@@ -13,7 +13,7 @@ test('a visitor looks around as a member, then as the owner', async ({ page }) =
     .getByRole('button', { name: /^Book:/ })
     .first()
     .click();
-  await expect(page.getByText('You’re booked')).toBeVisible();
+  await expect(page.getByText('You’re booked', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Cancel:/ })).toBeVisible();
   await shot(page, 'demo-schedule');
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -41,6 +41,138 @@ test('a visitor looks around as a member, then as the owner', async ({ page }) =
   await page.getByRole('link', { name: 'Weekly classes' }).click();
   await expect(page.getByRole('heading', { name: 'Weekly classes' })).toBeVisible();
   await shot(page, 'demo-series');
+});
+
+async function lookAround(page: Page, as: string) {
+  await page.goto('/sign-in');
+  await page.getByRole('button', { name: `Look around as ${as}` }).click();
+  await expect(page.getByRole('heading', { name: 'Schedule' })).toBeVisible();
+}
+
+/** Keeps every booking request waiting until it's told what to do with it. */
+async function holdBookings(page: Page) {
+  const held: Route[] = [];
+  await page.route(
+    url => url.pathname.endsWith('.data'),
+    route => (route.request().method() === 'POST' ? void held.push(route) : route.continue()),
+  );
+  return async (act: (route: Route) => Promise<void>) => {
+    await expect.poll(() => held.length).toBe(1);
+    await act(held.shift()!);
+  };
+}
+
+/** Opens a session that still has a spot, and records which parts of its page move. */
+async function openBookable(page: Page) {
+  await page.addInitScript(() => {
+    const moved: string[] = [];
+    Object.assign(window, { moved });
+    const { animate } = Element.prototype;
+    Element.prototype.animate = function (this: HTMLElement, ...args) {
+      moved.push(this.dataset.motion ?? 'copy');
+      return animate.apply(this, args);
+    };
+  });
+  await lookAround(page, 'a member');
+  const card = page.locator('.mantine-Card-root', { has: page.getByRole('button', { name: /^Book:/ }) }).last();
+  await page.goto((await card.getByRole('link').getAttribute('href'))!);
+  // Its buttons work only once its scripts have loaded.
+  await page.waitForLoadState('networkidle');
+}
+
+const moved = (page: Page) => page.evaluate(() => (window as unknown as { moved: string[] }).moved.splice(0));
+
+test('a coach cannot take a spot in their own class', async ({ page }) => {
+  await lookAround(page, 'a coach');
+  await expect(page.getByText('You’re the coach').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Book|Join waitlist):/ })).toHaveCount(0);
+  await shot(page, 'demo-coach');
+  const session = (await page.locator('a[href^="/sessions/"]').last().getAttribute('href'))!;
+  const refused = await page.request.post('/?index', { form: { intent: 'book', session: session.split('/').at(-1)! } });
+  expect(refused.ok()).toBe(true);
+  await page.goto(session);
+  await expect(page.getByText('You’re the coach')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Casey' })).toHaveCount(0);
+});
+
+test('booking shows at once, is confirmed, and moves people on and off the list', async ({ page }) => {
+  await openBookable(page);
+  const answer = await holdBookings(page);
+  const you = page.locator('[data-motion=you]');
+  const tick = page.locator('[class*=check]');
+  await moved(page);
+
+  await page.getByRole('button', { name: /^Book:/ }).click();
+  // The server hasn't seen it yet.
+  await expect(you).toHaveText('Morgan\u00a0Reyes');
+  await expect(page.getByText('You’re booked', { exact: true })).toBeVisible();
+  await expect(tick).toBeHidden();
+  expect(await moved(page)).toContain('you');
+  await page.waitForTimeout(400);
+  await shot(page, 'demo-booking-pending');
+  await answer(route => route.continue());
+  await expect(tick).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('You’re booked:');
+  await page.waitForTimeout(800);
+  await shot(page, 'demo-booking-confirmed');
+
+  await page.getByRole('button', { name: /^Cancel:/ }).click();
+  await expect(you).toHaveCount(0);
+  await answer(route => route.continue());
+  await expect(page.getByText('Spot given up', { exact: true })).toBeVisible();
+  await shot(page, 'demo-booking-cancelled');
+  expect(await moved(page)).toContain('copy');
+});
+
+test('a member can change their mind before the page has caught up', async ({ page }) => {
+  await openBookable(page);
+  // Holds back only the fresh data that follows a change, not the change itself.
+  let release = () => {};
+  const held = new Promise<void>(resolve => (release = resolve));
+  await page.route(
+    url => url.pathname.endsWith('.data'),
+    async route => {
+      if (route.request().method() === 'GET') await held;
+      await route.continue().catch(() => {}); // The page drops the first reload once there's a second change.
+    },
+  );
+  const you = page.locator('[data-motion=you]');
+  await page.getByRole('button', { name: /^Book:/ }).click();
+  await expect(page.getByRole('status')).toContainText('You’re booked:');
+  await page.waitForTimeout(700); // A tap right after another is ignored.
+  await page.getByRole('button', { name: /^Cancel:/ }).click();
+  await expect(page.getByRole('status')).toContainText('Spot given up:');
+  await expect(you).toHaveCount(0);
+  release();
+  await page.waitForLoadState('networkidle');
+  await expect(you).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Book:/ })).toBeVisible();
+});
+
+test('a booking that never reaches the server is taken back, and says why', async ({ page }) => {
+  await openBookable(page);
+  const answer = await holdBookings(page);
+  await page.getByRole('button', { name: /^Book:/ }).click();
+  await expect(page.getByText('You’re booked', { exact: true })).toBeVisible();
+  await answer(route => route.abort());
+  await expect(page.getByRole('alert')).toHaveText('Couldn’t connect. Check your connection and try again.');
+  await expect(page.getByText('You’re booked', { exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-motion=you]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Book:/ })).toBeVisible();
+  await shot(page, 'demo-booking-failed');
+});
+
+test('nothing moves for someone who asked for less motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openBookable(page);
+  await moved(page);
+  await page.getByRole('button', { name: /^Book:/ }).click();
+  await expect(page.locator('[data-motion=you]')).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('You’re booked:');
+  expect(await moved(page)).toEqual([]);
+  await page.waitForTimeout(700); // A tap right after another is ignored.
+  await page.getByRole('button', { name: /^Cancel:/ }).click();
+  await expect(page.locator('[data-motion=you]')).toHaveCount(0);
 });
 
 test('the demo offers no emailed links or passkeys', async ({ request, baseURL }) => {

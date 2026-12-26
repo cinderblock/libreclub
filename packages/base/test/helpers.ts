@@ -11,12 +11,12 @@ export async function addMembers(...ids: string[]) {
   );
 }
 
-export async function addSession(capacity: number, startsAt = new Date(NOW.getTime() + 3_600_000)) {
+export async function addSession(capacity: number, startsAt = new Date(NOW.getTime() + 3_600_000), host?: string) {
   const row = await env.DB.prepare(
-    `INSERT INTO session (title, capacity, local_date, starts_at, ends_at)
-     VALUES ('Test', ?1, '2026-06-01', ?2, ?2 + 3600000) RETURNING id`,
+    `INSERT INTO session (title, capacity, local_date, starts_at, ends_at, host_id)
+     VALUES ('Test', ?1, '2026-06-01', ?2, ?2 + 3600000, ?3) RETURNING id`,
   )
-    .bind(capacity, startsAt.getTime())
+    .bind(capacity, startsAt.getTime(), host ?? null)
     .first<{ id: number }>();
   return row!.id;
 }

@@ -1,0 +1,96 @@
+.fades {
+  transition: opacity 150ms;
+}
+
+.tick {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ring {
+  opacity: 0.35;
+}
+
+/* Shown before the server has answered. */
+.pending {
+  opacity: 0.65;
+}
+
+.pending .ring {
+  opacity: 0.6;
+}
+
+.pending .check {
+  visibility: hidden;
+}
+
+/* The server just agreed. */
+.confirmed {
+  animation: glow 700ms ease-out;
+}
+
+.confirmed .check {
+  stroke-dasharray: 1;
+  animation: draw 300ms ease-out backwards;
+}
+
+/* Leaving is confirmed by the check mark alone. */
+.left .fades {
+  animation: none;
+}
+
+/* Stays long enough to read, then makes room. */
+.left {
+  overflow: hidden;
+  animation: leave 4s ease-in forwards;
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes glow {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 28%, transparent);
+  }
+  to {
+    box-shadow: 0 0 10px 4px transparent;
+  }
+}
+
+@keyframes leave {
+  0%,
+  92% {
+    max-height: 2rem;
+    opacity: 1;
+  }
+  100% {
+    max-height: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fades {
+    transition: none;
+  }
+
+  .confirmed,
+  .confirmed .check {
+    animation: none;
+  }
+
+  .left {
+    animation-timing-function: step-end;
+  }
+}

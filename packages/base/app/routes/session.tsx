@@ -6,12 +6,17 @@ import { appContext } from '../../server/context';
 import { tellCancelled, tellPromoted } from '../../server/notify';
 import { sessionTime, zoneName } from '../../server/time';
 import { isStaff, requireStaff, viewerContext } from '../../server/viewer';
+import { BookButton, BookingStatus, Places, useBooking } from '../booking';
+import { ListMotion } from '../list-motion';
+import { peopleAfter, type Person } from '../optimistic';
 import { pageTitle, useClub } from '../root';
 import { capitalize, unbroken } from '../words';
 import type { Route } from './+types/session';
-import { BookButton, Places } from './schedule';
+
+export { shouldRevalidate } from '../optimistic';
 
 interface Place {
+  key: number;
   memberId: string;
   name: string;
   status: 'booked' | 'waitlisted';
@@ -26,10 +31,11 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const viewer = context.get(viewerContext);
   const row = await d1
     .prepare(
-      `SELECT s.id, s.title, u.name AS host, s.capacity, s.starts_at AS startsAt, s.ends_at AS endsAt, s.status
-       FROM session s LEFT JOIN auth_user u ON u.id = s.host_id WHERE s.id = ?`,
+      `SELECT s.id, s.title, u.name AS host, s.capacity, s.starts_at AS startsAt, s.ends_at AS endsAt, s.status,
+         s.host_id IS ?2 AS hosting
+       FROM session s LEFT JOIN auth_user u ON u.id = s.host_id WHERE s.id = ?1`,
     )
-    .bind(params.id)
+    .bind(params.id, viewer.id)
     .first<{
       id: number;
       title: string;
@@ -38,35 +44,46 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       startsAt: number;
       endsAt: number;
       status: 'scheduled' | 'cancelled';
+      hosting: number;
     }>();
   if (!row) throw data(null, { status: 404 });
 
   const { results: places } = await d1
     .prepare(
-      `SELECT b.member_id AS memberId, u.name, b.status, m.show_on_lists AS showOnLists
-       FROM booking b JOIN auth_user u ON u.id = b.member_id JOIN member m ON m.id = b.member_id
-       WHERE b.session_id = ? AND b.status <> 'cancelled' ORDER BY b.id`,
+      `SELECT b.key, b.member_id AS memberId, u.name, b.status, m.show_on_lists AS showOnLists
+       FROM (SELECT *, row_number() OVER (ORDER BY id) AS key FROM booking WHERE session_id = ?) b
+         JOIN auth_user u ON u.id = b.member_id JOIN member m ON m.id = b.member_id
+       WHERE b.status <> 'cancelled' ORDER BY b.key`,
     )
     .bind(row.id)
     .all<Place>();
 
   const staff = isStaff(viewer);
   // Names of people who chose to be private never leave the server, except to staff and themselves.
-  const list = (status: Place['status']) =>
+  const list = (status: Place['status']): Person[] =>
     places
       .filter(place => place.status === status)
-      .map(place => (staff || place.memberId === viewer.id || place.showOnLists ? place.name : null));
+      .map(place => {
+        const you = place.memberId === viewer.id;
+        return { key: place.key, name: staff || you || place.showOnLists ? place.name : null, you };
+      });
+  const booked = list('booked');
   return {
     session: {
       ...row,
       ...sessionTime(new Date(row.startsAt), new Date(row.endsAt), club.timeZone),
-      booked: places.filter(place => place.status === 'booked').length,
+      hosting: Boolean(row.hosting),
+      booked: booked.length,
       waiting: places.filter(place => place.status === 'waitlisted').length,
       mine: places.find(place => place.memberId === viewer.id)?.status ?? null,
     },
     open: row.status === 'scheduled' && row.startsAt > Date.now(),
-    booked: list('booked'),
-    waitlisted: list('waitlisted'),
+    people: {
+      booked: booked.filter(person => person.name !== null),
+      hidden: booked.filter(person => person.name === null).length,
+      waitlisted: list('waitlisted'),
+    },
+    viewerName: viewer.name,
     staff,
     zone: zoneName(club.timeZone),
   };
@@ -112,24 +129,38 @@ export async function action({ context, params, request }: Route.ActionArgs) {
   }
 }
 
-/** People in order. A null is someone who chose not to share their name. */
-function Booked({ people }: { people: (string | null)[] }) {
-  if (people.length === 0) return null;
-  const names = people.filter(name => name !== null);
-  const hidden = people.length - names.length;
+/** The viewer's own row appears before the server has given it a number, so it has a fixed mark. */
+const mark = (person: Person) => (person.you ? 'you' : `person-${person.key}`);
+
+function PersonItem({ person, pending }: { person: Person; pending: boolean }) {
+  return (
+    <List.Item
+      data-motion={mark(person)}
+      opacity={person.you && pending ? 0.65 : 1}
+      style={{ transition: 'opacity 150ms' }}
+    >
+      {person.name === null ? 'Name not shared' : unbroken(person.name)}
+    </List.Item>
+  );
+}
+
+/** Everyone with a spot, in the order they joined. */
+function Booked({ people, hidden, pending }: { people: Person[]; hidden: number; pending: boolean }) {
+  const total = people.length + hidden;
+  if (total === 0) return null;
   return (
     <section>
-      <Title order={2} size="h4">
-        Booked ({people.length})
+      <Title order={2} size="h4" data-motion="booked">
+        Booked ({total})
       </Title>
       <List>
-        {names.map((name, i) => (
-          <List.Item key={i}>{unbroken(name)}</List.Item>
+        {people.map(person => (
+          <PersonItem key={mark(person)} person={person} pending={pending} />
         ))}
       </List>
       {hidden > 0 && (
-        <Text size="sm" c="dimmed">
-          {names.length > 0 ? `And ${hidden} more` : `${hidden} ${hidden === 1 ? 'person' : 'people'}`} not sharing
+        <Text size="sm" c="dimmed" data-motion="hidden">
+          {people.length > 0 ? `And ${hidden} more` : `${hidden} ${hidden === 1 ? 'person' : 'people'}`} not sharing
           their name
         </Text>
       )}
@@ -138,16 +169,16 @@ function Booked({ people }: { people: (string | null)[] }) {
 }
 
 /** Numbered, with a line for each hidden name, so everyone can see their place in line. */
-function Waitlist({ people }: { people: (string | null)[] }) {
+function Waitlist({ people, pending }: { people: Person[]; pending: boolean }) {
   if (people.length === 0) return null;
   return (
     <section>
-      <Title order={2} size="h4">
+      <Title order={2} size="h4" data-motion="waitlist">
         Waitlist ({people.length})
       </Title>
       <List type="ordered">
-        {people.map((name, i) => (
-          <List.Item key={i}>{name === null ? 'Name not shared' : unbroken(name)}</List.Item>
+        {people.map(person => (
+          <PersonItem key={mark(person)} person={person} pending={pending} />
         ))}
       </List>
     </section>
@@ -155,17 +186,19 @@ function Waitlist({ people }: { people: (string | null)[] }) {
 }
 
 export default function Session({ loaderData, actionData }: Route.ComponentProps) {
-  const { session, open, booked, waitlisted, staff, zone } = loaderData;
+  const { session, open, staff, zone } = loaderData;
+  const booking = useBooking(session);
+  const people = peopleAfter(loaderData.people, session, booking.shown, loaderData.viewerName);
   const { words } = useClub();
   const [confirming, setConfirming] = useState(false);
   const busy = useNavigation().state !== 'idle';
   return (
-    <Stack>
+    <ListMotion>
       <Anchor component={Link} to="/">
         Back to the schedule
       </Anchor>
-      <Group justify="space-between" align="flex-start">
-        <div>
+      <Group justify="space-between" align="flex-start" wrap="nowrap">
+        <div style={{ minWidth: 0 }}>
           <Title order={1}>{session.title}</Title>
           <Text>
             {session.day}, {unbroken(session.start)} – {unbroken(session.end)} {unbroken(zone)}
@@ -175,9 +208,10 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
               {capitalize(words.host.one)}: {unbroken(session.host)}
             </Text>
           )}
-          {session.status === 'scheduled' && <Places session={session} />}
+          {session.status === 'scheduled' && <Places session={booking.shown} />}
+          {session.status === 'scheduled' && <BookingStatus booking={booking} />}
         </div>
-        {open && <BookButton session={session} />}
+        {open && <BookButton booking={booking} />}
       </Group>
       {session.status === 'cancelled' && <Alert color="red">This {words.session.one} is cancelled.</Alert>}
       {actionData?.problem && (
@@ -185,10 +219,10 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
           {actionData.problem}
         </Alert>
       )}
-      <Booked people={booked} />
-      <Waitlist people={waitlisted} />
+      <Booked people={people.booked} hidden={people.hidden} pending={booking.pending} />
+      <Waitlist people={people.waitlisted} pending={booking.pending} />
       {staff && open && (
-        <Card withBorder>
+        <Card withBorder data-motion="staff">
           <Stack align="flex-start">
             <Form method="post">
               <Group align="flex-end">
@@ -233,6 +267,6 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
           </Stack>
         </Card>
       )}
-    </Stack>
+    </ListMotion>
   );
 }
