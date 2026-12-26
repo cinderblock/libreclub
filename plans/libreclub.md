@@ -53,6 +53,18 @@ Passkeys belong to `passkeyDomain`, which can be the domain above the site's own
 3. [ ] Extra pages from the same sections
 4. [ ] Schedule that other sites can embed
 
+## Weekly limits
+
+Cameron's request (2026-12-26): members often get a number of sessions a week, and each member's week starts on its own day. Show clearly how many are left, where a week starts and ends, and when each session's cutoff is, and animate the count when a booking takes one or gives it back.
+
+- **Staff set both on the Members page:** `member.weekly_limit` (empty for no limit) and `member.week_start`.
+- **What's left is never stored.** `server/allowance.ts` counts it from the bookings, so changing a limit or start day needs no repair.
+- **One cutoff per club,** `club_settings.cancel_hours`, 24 by default. Cancelling later asks first, and marks the booking `counts`. A session the club cancels never counts.
+- **Coming back after a late cancel is free,** because each session counts once.
+- **Waiting doesn't count until it turns into a spot.** The waitlist passes over anyone who has used up that week. Whoever is moved up after the cutoff can still cancel for free (`free_cancel`), because nobody asked them.
+- **Limits apply only to new bookings.** Lowering one never removes a booking.
+- **Not built:** a different cutoff for one weekly session, named plans, and carrying unused sessions over.
+
 ## Progress
 
 - [x] Sign-in: passkeys, emailed links, first-owner setup, stored rate limit
@@ -70,7 +82,8 @@ Passkeys belong to `passkeyDomain`, which can be the domain above the site's own
 - [ ] Show the logo in emails, which are plain text today
 - [x] Phone app: manifest, icon from the club's logo, offline page, and sign-in by emailed code (2026-12-26)
 - [x] Notifications by push and email, with a choice for each kind (`server/notices.ts`), reminders, minimum sign-ups, cancellation reasons, feedback, and problem reports (2026-12-26)
-- [ ] Booking and cancellation cutoffs
+- [x] Weekly limits and the cancellation cutoff (see "Weekly limits")
+- [ ] A cutoff for booking
 - [ ] Editing a series, one-off sessions, attendance check-in
 - [ ] Removing or pausing a member, plans tracked by staff, photo, emergency contact
 - [ ] Gym module: daily workout, scores, personal records, leaderboards, import from other gym software

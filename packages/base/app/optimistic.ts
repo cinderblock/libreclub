@@ -9,6 +9,10 @@ export interface Spots {
   mine: Mine;
   /** Whether a freed spot goes straight to the next person waiting. Close to the start, whoever takes it first gets it. */
   promotes: boolean;
+  /** Whether giving up a spot now would still count toward the viewer's week. */
+  late: boolean;
+  /** Whether it counts already, because the viewer gave up a spot too late before. */
+  counted: boolean;
 }
 
 /** What the server answers when someone books or cancels. */
@@ -16,8 +20,8 @@ export interface BookingAnswer {
   /** Where the member stands now. Missing when nothing changed. */
   mine?: Mine;
   problem?: string;
-  /** Someone is waiting, so the member has to confirm giving up the spot. */
-  ask?: boolean;
+  /** Giving up the spot can't be undone, so the member has to confirm. Says why. */
+  ask?: { waiting: boolean; counts: boolean };
   /** The server never took the request, so loading fresh data would likely fail too. */
   unreachable?: boolean;
 }
@@ -32,6 +36,12 @@ export const isFull = ({ capacity, booked }: Spots) => booked >= capacity;
 export const promotesNext = ({ capacity, booked, waiting, mine, promotes }: Spots) =>
   promotes && mine === 'booked' && waiting > 0 && booked <= capacity;
 
+/** Whether giving up this spot leaves the viewer with one less in their week. */
+export const losesOne = ({ mine, late, counted }: Spots) => mine === 'booked' && late && !counted;
+
+/** What a session takes out of the viewer's week. */
+export const costs = ({ mine, counted }: Spots) => (mine === 'booked' || counted ? 1 : 0);
+
 /** The likely result of booking or taking an offered spot, or the real one once the server has said which it was. */
 export function afterBooking<T extends Spots>(spots: T, mine: Mine = isFull(spots) ? 'waitlisted' : 'booked'): T {
   return {
@@ -45,10 +55,32 @@ export function afterBooking<T extends Spots>(spots: T, mine: Mine = isFull(spot
 /** Without a place, there's nothing to give up. */
 export function afterCancelling<T extends Spots>(spots: T): T {
   if (!spots.mine) return spots;
+  const counted = spots.counted || losesOne(spots);
   // When the next person takes the spot, it's the waitlist that gets shorter.
   return spots.mine === 'waitlisted' || promotesNext(spots)
-    ? { ...spots, mine: null, waiting: spots.waiting - 1 }
-    : { ...spots, mine: null, booked: spots.booked - 1 };
+    ? { ...spots, counted, mine: null, waiting: spots.waiting - 1 }
+    : { ...spots, counted, mine: null, booked: spots.booked - 1 };
+}
+
+/** A session while a change to it is on its way: the likely result until the server answers, then what it said. */
+export function guess<T extends Spots>(
+  session: T,
+  { state, formData: form, data }: { state: string; formData?: FormData; data?: BookingAnswer },
+) {
+  // While submitting, `data` is still the answer to the time before.
+  const answer = state === 'submitting' ? undefined : data;
+  const cancelling = form?.get('intent') === 'cancel';
+  // The server will probably ask first, so there's nothing to show yet.
+  const willAsk = cancelling && !answer && !form?.has('sure') && (promotesNext(session) || losesOne(session));
+  const refused = Boolean(answer?.problem || answer?.ask);
+
+  let shown = session;
+  if (form && !refused && !willAsk) {
+    // `session` can still be from before the last change, so a viewer who books again may seem to have a place.
+    const without = afterCancelling(session);
+    shown = cancelling ? without : afterBooking(without, answer?.mine ?? undefined);
+  }
+  return { answer, willAsk, refused, shown };
 }
 
 export interface Person {

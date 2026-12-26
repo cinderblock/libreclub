@@ -2,15 +2,7 @@ import { Badge, Button, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { useState, type SubmitEvent } from 'react';
 import { useFetcher } from 'react-router';
 import styles from './booking.module.css';
-import {
-  afterBooking,
-  afterCancelling,
-  isFull,
-  promotesNext,
-  type BookingAnswer,
-  type Mine,
-  type Spots,
-} from './optimistic';
+import { guess, isFull, type BookingAnswer, type Mine, type Spots } from './optimistic';
 import { useClub } from './root';
 
 /** What the booking controls need to know about a session. */
@@ -34,19 +26,7 @@ export function useBooking<T extends Bookable>(session: T) {
   const fetcher = useFetcher<BookingAnswer>();
   const [last, setLast] = useState<{ was: Mine; guess: Mine; at: number }>();
   const form = fetcher.formData;
-  // While submitting, `data` is still the answer to the time before.
-  const answer = fetcher.state === 'submitting' ? undefined : fetcher.data;
-  const cancelling = form?.get('intent') === 'cancel';
-  // The server will probably ask first, so there's nothing to show yet.
-  const willAsk = cancelling && !answer && !form?.has('sure') && promotesNext(session);
-  const refused = Boolean(answer?.problem || answer?.ask);
-
-  let shown = session;
-  if (form && !refused && !willAsk) {
-    // `session` can still be from before the last change, so a viewer who books again may seem to have a place.
-    const without = afterCancelling(session);
-    shown = cancelling ? without : afterBooking(without, answer?.mine ?? undefined);
-  }
+  const { answer, willAsk, refused, shown } = guess(session, fetcher);
 
   return {
     fetcher,
@@ -68,8 +48,8 @@ export function useBooking<T extends Bookable>(session: T) {
         event.preventDefault();
         return;
       }
-      const guess = submitted.get('intent') === 'cancel' ? null : isFull(shown) ? 'waitlisted' : 'booked';
-      setLast({ was: shown.mine, guess, at });
+      const likely = submitted.get('intent') === 'cancel' ? null : isFull(shown) ? 'waitlisted' : 'booked';
+      setLast({ was: shown.mine, guess: likely, at });
     },
   };
 }
@@ -145,21 +125,24 @@ export function BookingStatus({ booking }: { booking: Booking }) {
   );
 }
 
-export function BookButton({ booking }: { booking: Booking }) {
+/** `usedUp` is for a viewer with nothing left in that week. */
+export function BookButton({ booking, usedUp = false }: { booking: Booking; usedUp?: boolean }) {
   const { fetcher, session, shown, answer, willAsk, pending, onSubmit } = booking;
+  const { words } = useClub();
   const full = isFull(shown);
   /** A spot opened too late to be handed out, so the first person waiting to tap takes it. */
-  const offered = shown.mine === 'waitlisted' && !full;
+  const offered = shown.mine === 'waitlisted' && !full && !usedUp;
   const label = shown.mine === 'booked' ? 'Cancel' : shown.mine ? 'Leave waitlist' : full ? 'Join waitlist' : 'Book';
   return (
-    <div style={{ flexShrink: 0 }}>
+    <div style={{ flexShrink: 0 }} data-spot={session.id}>
       {answer?.ask ? (
         <fetcher.Form method="post" action="/schedule" onSubmit={onSubmit}>
           <input type="hidden" name="session" value={session.id} />
           <input type="hidden" name="sure" value="yes" />
           <Stack gap="xs" w={150}>
             <Text size="sm" role="alert">
-              Someone is waiting, so your spot goes to them.
+              {answer.ask.counts && `It’s too late to get this ${words.session.one} back, so it still counts. `}
+              {answer.ask.waiting && 'Someone is waiting, so your spot goes to them.'}
             </Text>
             <Button type="submit" name="intent" value="cancel" color="red">
               Yes, cancel
@@ -169,6 +152,10 @@ export function BookButton({ booking }: { booking: Booking }) {
             </Button>
           </Stack>
         </fetcher.Form>
+      ) : usedUp && !shown.mine && !shown.hosting ? (
+        <Text size="sm" c="dimmed" ta="right" maw={90}>
+          None left that week
+        </Text>
       ) : (
         (shown.mine || !shown.hosting) && (
           <fetcher.Form method="post" action="/schedule" onSubmit={onSubmit}>

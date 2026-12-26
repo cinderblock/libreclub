@@ -109,6 +109,10 @@ export const member = sqliteTable('member', {
   showOnLists: integer('show_on_lists', { mode: 'boolean' }).notNull().default(false),
   /** How long before a session to remind them. */
   reminderMinutes: integer('reminder_minutes').notNull().default(60),
+  /** How many sessions they can book in each of their weeks. Null for no limit. */
+  weeklyLimit: integer('weekly_limit'),
+  /** The ISO weekday their weeks start on, Monday = 1. */
+  weekStart: integer('week_start').notNull().default(1),
   createdAt: timestamp('created_at').notNull().default(now),
 });
 
@@ -126,6 +130,8 @@ export const clubSettings = sqliteTable(
     appIcon: text('app_icon'),
     /** This close to the start, a free spot goes to whoever takes it first, not the next on the waitlist. */
     offerMinutes: integer('offer_minutes').notNull().default(60),
+    /** Cancelling closer to the start than this still counts toward a member's weekly limit. */
+    cancelHours: integer('cancel_hours').notNull().default(24),
   },
   t => [check('club_settings_single', sql`${t.id} = 1`)],
 );
@@ -197,6 +203,10 @@ export const booking = sqliteTable(
     promotedAt: timestamp('promoted_at'),
     remindedAt: timestamp('reminded_at'),
     cancelledAt: timestamp('cancelled_at'),
+    /** Cancelled after the cutoff, so it still counts toward the member's weekly limit. */
+    counts: integer({ mode: 'boolean' }).notNull().default(false),
+    /** They were moved off the waitlist after the cutoff, without being asked, so they can cancel at any time. */
+    freeCancel: integer('free_cancel', { mode: 'boolean' }).notNull().default(false),
   },
   t => [
     uniqueIndex('booking_active_idx')

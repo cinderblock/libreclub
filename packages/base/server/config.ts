@@ -60,6 +60,12 @@ export const settingsSchema = z.object({
     .int('Enter a whole number of minutes.')
     .min(0, 'Enter 0 minutes or more.')
     .max(1440, 'Enter 1440 minutes (a day) or less.'),
+  /** Cancelling closer to the start than this still counts toward a member's weekly limit. */
+  cancelHours: z.coerce
+    .number('Enter a number of hours.')
+    .int('Enter a whole number of hours.')
+    .min(0, 'Enter 0 hours or more.')
+    .max(168, 'Enter 168 hours (a week) or less.'),
 });
 
 export type ClubSettings = z.infer<typeof settingsSchema>;
@@ -70,6 +76,7 @@ export const newClub: ClubSettings = {
   color: '#364fc7',
   words: { session: { one: 'session', many: 'sessions' }, host: { one: 'host', many: 'hosts' } },
   offerMinutes: 60,
+  cancelHours: 24,
 };
 
 export interface Club extends ClubSettings, Pick<Deployment, 'timeZone' | 'demo'> {

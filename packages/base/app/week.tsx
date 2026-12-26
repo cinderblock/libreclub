@@ -1,0 +1,168 @@
+import { Text } from '@mantine/core';
+import { useLayoutEffect, useRef } from 'react';
+import { useFetchers } from 'react-router';
+import type { CancelTerms, Week } from '../server/allowance';
+import { costs, guess, isFull, type BookingAnswer, type Spots } from './optimistic';
+import { useClub } from './root';
+import styles from './week.module.css';
+import { unbroken } from './words';
+
+/** A session on the page, and what it means for the viewer's week. */
+export interface Weekly extends Spots, CancelTerms {
+  id: number;
+}
+
+/** What each session on the page takes out of the viewer's week right now. */
+type Costs = Map<number, number>;
+
+export interface ShownWeek extends Week {
+  costs: Costs;
+  left: number;
+}
+
+/**
+ * The viewer's weeks as they stand, including bookings the server hasn't answered yet. The cards guess the same
+ * way, so the counter and the cards always agree.
+ */
+export function useWeeks(weeks: Week[], sessions: Weekly[]): ShownWeek[] {
+  const waiting = new Map(
+    useFetchers()
+      .filter(fetcher => fetcher.formData?.has('session'))
+      .map(fetcher => [Number(fetcher.formData!.get('session')), fetcher]),
+  );
+  return weeks.map(week => {
+    const now: Costs = new Map();
+    let { used } = week;
+    for (const session of sessions) {
+      if (session.week !== week.first) continue;
+      const fetcher = waiting.get(session.id);
+      const cost = costs(
+        fetcher ? guess(session, { ...fetcher, data: fetcher.data as BookingAnswer | undefined }).shown : session,
+      );
+      now.set(session.id, cost);
+      used += cost - costs(session);
+    }
+    return { ...week, used, costs: now, left: Math.max(0, week.limit - used) };
+  });
+}
+
+/** With more than this, a single dot stands for all of them. */
+const MOST_DOTS = 10;
+
+const center = (element: Element) => {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return { x: left + width / 2, y: top + height / 2 };
+};
+
+/** Carries a dot between the counter and a session's button. */
+function fly(from: Element, to: Element) {
+  const [a, b] = [center(from), center(to)];
+  const dot = document.createElement('span');
+  dot.className = styles.flying!;
+  dot.ariaHidden = 'true';
+  dot.dataset.motion = 'dot';
+  dot.style.left = `${a.x}px`;
+  dot.style.top = `${a.y}px`;
+  document.body.appendChild(dot);
+  const at = (x: number, y: number, scale: number) => `translate(-50%, -50%) translate(${x}px, ${y}px) scale(${scale})`;
+  const [x, y] = [b.x - a.x, b.y - a.y];
+  dot
+    .animate(
+      [
+        { transform: at(0, 0, 1), opacity: 1 },
+        { transform: at(x * 0.55, y * 0.45, 1.6), opacity: 1, offset: 0.5 },
+        { transform: at(x, y, 0.8), opacity: 0.2 },
+      ],
+      { duration: 480, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+    )
+    .addEventListener('finish', () => dot.remove());
+}
+
+/** Sends a dot out when a session is booked, and back when it's given up in time. */
+function useFlights({ costs, left, limit }: ShownWeek) {
+  const dots = useRef<HTMLSpanElement>(null);
+  const before = useRef<{ costs: Costs; left: number }>(undefined);
+  useLayoutEffect(() => {
+    const old = before.current;
+    before.current = { costs, left };
+    if (!old || old.left === left || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const [id, cost] of costs) {
+      const was = old.costs.get(id);
+      if (was === undefined || was === cost) continue;
+      // The dot that just emptied, or is about to fill.
+      const dot = dots.current?.children[limit > MOST_DOTS ? 0 : Math.min(old.left, left)];
+      const card = document.querySelector(`[data-spot="${id}"]`);
+      if (dot && card) fly(...((cost > was ? [dot, card] : [card, dot]) as [Element, Element]));
+    }
+  });
+  return dots;
+}
+
+/** Marks where one of the viewer's weeks starts and ends, and counts what they have left in it. */
+export function WeekCounter({ week, follows, sticky }: { week: ShownWeek; follows?: boolean; sticky?: boolean }) {
+  const dots = useFlights(week);
+  const { left, limit, firstDay, lastDay } = week;
+  return (
+    <div
+      className={`${styles.week} ${sticky ? styles.sticky : ''} ${follows ? styles.follows : ''}`}
+      data-left={left}
+      data-week={week.first}
+    >
+      <div>
+        <Text component="h2" fw={700} lh={1.3}>
+          {follows ? 'New week' : 'Your week'}
+        </Text>
+        <Text size="sm" c="dimmed">
+          <span className={styles.day}>{firstDay}</span> – <span className={styles.day}>{lastDay}</span>
+        </Text>
+      </div>
+      <div className={styles.count}>
+        <span ref={dots} className={styles.dots} aria-hidden>
+          {Array.from({ length: limit > MOST_DOTS ? 1 : limit }, (_, i) => (
+            <span key={i} className={styles.dot} data-full={i < left || undefined} />
+          ))}
+        </span>
+        <Text size="sm" aria-live="polite" aria-atomic>
+          <strong key={left} className={styles.number}>
+            {left}
+          </strong>{' '}
+          of {limit} left
+        </Text>
+      </div>
+    </div>
+  );
+}
+
+/** The club's rule, once per page. */
+export function CancelRule({ hours }: { hours: number }) {
+  const { words } = useClub();
+  return (
+    <Text size="sm" c="dimmed">
+      {hours === 0
+        ? `Cancel any time before a ${words.session.one} starts to get it back.`
+        : `Cancel at least ${hours} ${hours === 1 ? 'hour' : 'hours'} ahead to get a ${words.session.one} back.`}
+    </Text>
+  );
+}
+
+/** When this session can still be cancelled and given back. Nothing for members without a weekly limit. */
+export function CancelBy({ session }: { session: Weekly }) {
+  if (!session.week) return null;
+  const { mine, late, counted, cancelBy } = session;
+  // Waiting doesn't count, and whoever is moved up this late can still cancel.
+  if (late && !counted && mine !== 'booked' && (mine || isFull(session))) return null;
+  const text =
+    counted && mine !== 'booked'
+      ? 'Cancelled late, so it still counts'
+      : late
+        ? mine === 'booked'
+          ? 'Cancelling now still counts'
+          : 'Counts even if you cancel'
+        : cancelBy && `Cancel by ${unbroken(cancelBy)}`;
+  if (!text) return null;
+  return (
+    <Text size="sm" c={late || counted ? undefined : 'dimmed'}>
+      {text}
+    </Text>
+  );
+}

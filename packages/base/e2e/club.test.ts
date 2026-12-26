@@ -354,3 +354,42 @@ test('the owner cancels a class and everyone in it hears about it', async () => 
   await expect.poll(() => emailsTo('ben@example.com').at(-1)!.subject).toMatch(/^Cancelled: Noon Strength/);
   expect(emailsTo('ben@example.com').at(-1)!.text).toContain('Reason: Burst pipe');
 });
+
+test('cancelling late asks first, and still counts toward the week', async () => {
+  await owner.goto('/manage/members');
+  await owner.waitForLoadState('networkidle');
+  await owner.getByRole('button', { name: 'Change the weekly limit for Ana' }).click();
+  await owner.getByLabel('a week', { exact: false }).first().fill('2');
+  await owner.getByText('Thu', { exact: true }).click();
+  await shot(owner, 'member-week');
+  await owner.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(owner.getByText('2 classes a week, starting Thursday')).toBeVisible();
+  // Everything within a week is now past the cutoff.
+  await owner.goto('/manage/club');
+  await owner.waitForLoadState('networkidle');
+  await owner.getByLabel('Hours before the start to cancel by').fill('168');
+  await owner.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(owner.getByText('Saved', { exact: true })).toBeVisible();
+
+  await ana.goto('/schedule');
+  await ana.waitForLoadState('networkidle');
+  await expect(ana.getByText('Counts even if you cancel').first()).toBeVisible();
+  await ana
+    .getByRole('button', { name: /^Book:/ })
+    .last()
+    .click();
+  const week = ana.locator('[data-week]').last();
+  await expect(week).toHaveAttribute('data-left', '1');
+  await expect(ana.getByText('Cancelling now still counts').last()).toBeVisible();
+  await ana.waitForTimeout(700); // A tap right after another is ignored.
+  await ana.waitForLoadState('networkidle');
+  await ana
+    .getByRole('button', { name: /^Cancel:/ })
+    .last()
+    .click();
+  await expect(ana.getByText('It’s too late to get this class back, so it still counts.')).toBeVisible();
+  await shot(ana, 'week-late');
+  await ana.getByRole('button', { name: 'Yes, cancel' }).click();
+  await expect(ana.getByText('Cancelled late, so it still counts')).toBeVisible();
+  await expect(week).toHaveAttribute('data-left', '1');
+});

@@ -14,6 +14,7 @@ import {
 } from '@mantine/core';
 import { useState } from 'react';
 import { data, Form, Link, useNavigation } from 'react-router';
+import { cancelTerms, weeksBetween } from '../../server/allowance';
 import { promotes, setCapacity } from '../../server/booking';
 import { appContext } from '../../server/context';
 import { tellCancelled, tellFeedback, tellMoved } from '../../server/notify';
@@ -24,6 +25,7 @@ import { BookButton, BookingStatus, Places, useBooking } from '../booking';
 import { ListMotion } from '../list-motion';
 import { peopleAfter, type Person } from '../optimistic';
 import { pageTitle, useClub } from '../root';
+import { CancelBy, CancelRule, useWeeks, WeekCounter } from '../week';
 import { capitalize, unbroken } from '../words';
 import type { Route } from './+types/session';
 
@@ -47,7 +49,10 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const row = await d1
     .prepare(
       `SELECT s.id, s.title, u.name AS host, s.capacity, s.starts_at AS startsAt, s.ends_at AS endsAt, s.status,
-         s.host_id IS ?2 AS hosting, s.minimum, s.cancel_reason AS cancelReason, ${promotes('s', '?3')} AS promotes
+         s.host_id IS ?2 AS hosting, s.minimum, s.cancel_reason AS cancelReason, ${promotes('s', '?3')} AS promotes,
+         s.local_date AS localDate,
+         EXISTS (SELECT 1 FROM booking WHERE session_id = s.id AND member_id = ?2 AND counts = 1) AS counted,
+         (SELECT free_cancel FROM booking WHERE session_id = s.id AND member_id = ?2 AND status = 'booked') AS freeCancel
        FROM session s LEFT JOIN auth_user u ON u.id = s.host_id WHERE s.id = ?1`,
     )
     .bind(params.id, viewer.id, now)
@@ -63,6 +68,9 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       minimum: number | null;
       cancelReason: string | null;
       promotes: number;
+      localDate: string;
+      counted: number;
+      freeCancel: number | null;
     }>();
   if (!row) throw data(null, { status: 404 });
 
@@ -87,9 +95,12 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       });
   const booked = list('booked');
   const mine = places.find(place => place.memberId === viewer.id)?.status ?? null;
+  const open = row.status === 'scheduled' && row.startsAt > now;
   return {
     session: {
       ...row,
+      ...cancelTerms(viewer, club, row, now),
+      counted: Boolean(row.counted),
       ...sessionTime(new Date(row.startsAt), new Date(row.endsAt), club.timeZone),
       hosting: Boolean(row.hosting),
       promotes: Boolean(row.promotes),
@@ -97,7 +108,9 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       waiting: places.filter(place => place.status === 'waitlisted').length,
       mine,
     },
-    open: row.status === 'scheduled' && row.startsAt > now,
+    open,
+    allowance: open && !row.hosting ? await weeksBetween(d1, viewer, row.localDate, row.localDate) : [],
+    cancelHours: club.cancelHours,
     /** Whether the viewer was there, recently enough to say how it was. */
     attended:
       mine === 'booked' &&
@@ -256,7 +269,8 @@ function Feedback({ thanked }: { thanked: boolean }) {
 }
 
 export default function Session({ loaderData, actionData }: Route.ComponentProps) {
-  const { session, open, attended, staff, zone } = loaderData;
+  const { session, open, attended, staff, zone, allowance, cancelHours } = loaderData;
+  const [week] = useWeeks(allowance, [session]);
   const booking = useBooking(session);
   const people = peopleAfter(loaderData.people, session, booking.shown, loaderData.viewerName);
   const { words } = useClub();
@@ -267,6 +281,7 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
       <Anchor component={Link} to="/schedule">
         Back to the schedule
       </Anchor>
+      {week && <WeekCounter week={week} />}
       <Group justify="space-between" align="flex-start" wrap="nowrap">
         <div style={{ minWidth: 0 }}>
           <Title order={1}>{session.title}</Title>
@@ -284,10 +299,12 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
               Needs {session.minimum} to run
             </Text>
           )}
+          {week && !booking.answer?.ask && <CancelBy session={booking.shown} />}
           {session.status === 'scheduled' && <BookingStatus booking={booking} />}
         </div>
-        {open && <BookButton booking={booking} />}
+        {open && <BookButton booking={booking} usedUp={week?.left === 0 && !week.costs.get(session.id)} />}
       </Group>
+      {week && <CancelRule hours={cancelHours} />}
       {session.status === 'cancelled' && (
         <Alert color="red">
           This {words.session.one} is cancelled.{session.cancelReason && ` Reason: ${session.cancelReason}`}

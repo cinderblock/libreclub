@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   afterBooking,
   afterCancelling,
+  costs,
+  guess,
   peopleAfter,
   promotesNext,
   type People,
@@ -24,6 +26,8 @@ async function spots(id: number, viewer: string): Promise<Spots> {
     waiting: count('waitlisted'),
     mine: (places[viewer] as Spots['mine']) ?? null,
     promotes: true,
+    late: false,
+    counted: false,
   };
 }
 
@@ -54,12 +58,56 @@ describe('guessing what the server will do', () => {
   });
 });
 
+describe('guessing a change to the week', () => {
+  const form = (entries: Record<string, string>) => {
+    const formData = new FormData();
+    for (const [key, value] of Object.entries(entries)) formData.set(key, value);
+    return { state: 'submitting', formData };
+  };
+  const open: Spots = { capacity: 5, booked: 1, waiting: 0, mine: null, promotes: true, late: false, counted: false };
+  const mine: Spots = { ...open, mine: 'booked' };
+
+  it('takes one for a spot, but not for a place in line', () => {
+    expect(costs(guess(open, form({ intent: 'book' })).shown)).toBe(1);
+    expect(costs(guess({ ...open, booked: 5 }, form({ intent: 'book' })).shown)).toBe(0);
+  });
+
+  it('gives it back in time, and keeps it after the cutoff', () => {
+    expect(costs(guess(mine, form({ intent: 'cancel' })).shown)).toBe(0);
+    const late = { ...mine, late: true };
+    // Nothing moves until the member has confirmed.
+    expect(guess(late, form({ intent: 'cancel' }))).toMatchObject({ willAsk: true, shown: late });
+    expect(guess(late, form({ intent: 'cancel', sure: 'yes' })).shown).toMatchObject({ mine: null, counted: true });
+  });
+
+  it('puts it back when the server refuses', () => {
+    const { formData } = form({ intent: 'book' });
+    expect(guess(open, { state: 'loading', formData, data: { problem: 'No.' } }).shown).toBe(open);
+  });
+});
+
 describe('the lists of people', () => {
-  const full: Spots = { capacity: 2, booked: 2, waiting: 2, mine: 'booked', promotes: true };
+  const full: Spots = {
+    capacity: 2,
+    booked: 2,
+    waiting: 2,
+    mine: 'booked',
+    promotes: true,
+    late: false,
+    counted: false,
+  };
 
   it('adds the viewer at the end of the list they join', () => {
     const people: People = { booked: [person(1)], hidden: 1, waitlisted: [] };
-    const before: Spots = { capacity: 2, booked: 2, waiting: 0, mine: null, promotes: true };
+    const before: Spots = {
+      capacity: 2,
+      booked: 2,
+      waiting: 0,
+      mine: null,
+      promotes: true,
+      late: false,
+      counted: false,
+    };
     const after = peopleAfter(people, before, afterBooking(before), 'Me');
     expect(after.booked).toEqual(people.booked);
     expect(after.waitlisted).toEqual([{ key: Infinity, name: 'Me', you: true }]);

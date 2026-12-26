@@ -153,6 +153,52 @@ test('booking shows at once, is confirmed, and moves people on and off the list'
   expect(await moved(page)).toContain('copy');
 });
 
+test('the week counts down and back up, with a dot carried to the session and back', async ({ page }) => {
+  await openBookable(page);
+  await page.goto('/schedule');
+  await page.waitForLoadState('networkidle');
+  // Today's week, then the one that starts in three days.
+  const weeks = page.locator('[data-week]');
+  await expect(weeks).toHaveCount(2);
+  await expect(weeks.nth(1)).toContainText('New week');
+  await expect(page.getByText('Cancel at least 24 hours ahead to get a class back.')).toBeVisible();
+  await expect(page.getByText(/^Cancel by\s/).first()).toBeVisible();
+  await shot(page, 'demo-weeks');
+
+  const later = weeks.nth(1);
+  /** Only that week, because an earlier test may have booked something in this one. */
+  const inIt = later.locator('..');
+  const open = inIt.getByRole('button', { name: /^Book:/ });
+  const answer = await holdBookings(page);
+  for (const left of [2, 1, 0]) {
+    await moved(page);
+    await open.last().click();
+    // Before the server has answered.
+    await expect(later).toHaveAttribute('data-left', String(left));
+    expect(await moved(page)).toContain('dot');
+    if (left === 2) await shot(page, 'demo-week-flight');
+    await answer(route => route.continue());
+    await expect(inIt.getByText('You’re booked', { exact: true })).toHaveCount(3 - left);
+    await page.waitForLoadState('networkidle');
+  }
+  await expect(open).toHaveCount(0);
+  await expect(page.getByText('None left that week').first()).toBeVisible();
+  await shot(page, 'demo-week-used');
+
+  for (const left of [1, 2, 3]) {
+    await moved(page);
+    await inIt
+      .getByRole('button', { name: /^Cancel:/ })
+      .last()
+      .click();
+    await expect(later).toHaveAttribute('data-left', String(left));
+    expect(await moved(page)).toContain('dot');
+    await answer(route => route.continue());
+    await expect(inIt.getByRole('button', { name: /^Cancel:/ })).toHaveCount(3 - left);
+    await page.waitForLoadState('networkidle');
+  }
+});
+
 test('a member can change their mind before the page has caught up', async ({ page }) => {
   await openBookable(page);
   // Holds back only the fresh data that follows a change, not the change itself.

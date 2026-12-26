@@ -1,4 +1,18 @@
-import { Alert, Button, Card, Group, SegmentedControl, Stack, Text, TextInput, Title } from '@mantine/core';
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Chip,
+  Group,
+  Input,
+  NumberInput,
+  SegmentedControl,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core';
 import { eq } from 'drizzle-orm';
 import { useState } from 'react';
 import { data, Form, useFetcher, useNavigation } from 'react-router';
@@ -17,7 +31,14 @@ export async function loader({ context }: Route.LoaderArgs) {
   const viewer = requireStaff(context);
   const people = await context
     .get(appContext)
-    .db.select({ id: member.id, name: authUser.name, email: authUser.email, role: member.role })
+    .db.select({
+      id: member.id,
+      name: authUser.name,
+      email: authUser.email,
+      role: member.role,
+      weeklyLimit: member.weeklyLimit,
+      weekStart: member.weekStart,
+    })
     .from(member)
     .innerJoin(authUser, eq(authUser.id, member.id))
     .orderBy(authUser.name);
@@ -27,6 +48,15 @@ export async function loader({ context }: Route.LoaderArgs) {
 const newMember = z.object({
   name: z.string().trim().min(1, 'Enter a name.').max(80),
   email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.')),
+});
+
+const week = z.object({
+  id: z.string(),
+  weeklyLimit: z
+    .literal('')
+    .transform(() => null)
+    .or(z.coerce.number().int('Enter a whole number.').min(1, 'Enter at least 1.').max(50, 'Enter 50 or less.')),
+  weekStart: z.coerce.number().int().min(1).max(7),
 });
 
 export async function action({ context, request }: Route.ActionArgs) {
@@ -52,6 +82,13 @@ export async function action({ context, request }: Route.ActionArgs) {
       // Not your own role, so a club can't end up without an owner.
       if (!parsed.success || parsed.data.id === viewer.id) throw data('Bad request', { status: 400 });
       await app.db.update(member).set({ role: parsed.data.role }).where(eq(member.id, parsed.data.id));
+      return { problem: undefined, added: undefined };
+    }
+    case 'week': {
+      const parsed = week.safeParse(Object.fromEntries(form));
+      if (!parsed.success) return data({ problem: parsed.error.issues[0]!.message, added: undefined }, { status: 400 });
+      const { id, ...change } = parsed.data;
+      await app.db.update(member).set(change).where(eq(member.id, id));
       return { problem: undefined, added: undefined };
     }
     default:
@@ -103,6 +140,89 @@ function RolePicker({ id, name, role }: { id: string; name: string; role: Role }
   );
 }
 
+const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+interface WeekProps {
+  id: string;
+  name: string;
+  weeklyLimit: number | null;
+  weekStart: number;
+}
+
+/** How many sessions someone gets each week, and the day their week starts. */
+function WeekLimit({ id, name, weeklyLimit, weekStart }: WeekProps) {
+  const fetcher = useFetcher<typeof action>();
+  const { words } = useClub();
+  const [open, setOpen] = useState(false);
+  const saved = fetcher.state === 'idle' && fetcher.data && !fetcher.data.problem;
+  if (!open) {
+    return (
+      <Group gap="xs">
+        <Text size="sm">
+          {weeklyLimit === null
+            ? 'No weekly limit'
+            : `${weeklyLimit} ${weeklyLimit === 1 ? words.session.one : words.session.many} a week, starting ${weekdays[weekStart - 1]}`}
+        </Text>
+        <Button
+          size="compact-sm"
+          variant="subtle"
+          onClick={() => setOpen(true)}
+          aria-label={`Change the weekly limit for ${name}`}
+        >
+          Change
+        </Button>
+        {saved && (
+          <Text size="sm" role="status">
+            Saved
+          </Text>
+        )}
+      </Group>
+    );
+  }
+  return (
+    <fetcher.Form
+      method="post"
+      onSubmit={event => {
+        event.preventDefault();
+        void fetcher.submit(event.currentTarget).then(() => setOpen(false));
+      }}
+    >
+      <input type="hidden" name="intent" value="week" />
+      <input type="hidden" name="id" value={id} />
+      <Stack gap="sm" align="flex-start">
+        <NumberInput
+          label={`${capitalize(words.session.many)} a week`}
+          description="Leave empty for no limit."
+          name="weeklyLimit"
+          defaultValue={weeklyLimit ?? ''}
+          min={1}
+          max={50}
+          allowDecimal={false}
+        />
+        <Input.Wrapper label="Their week starts on" labelElement="div">
+          <Chip.Group defaultValue={String(weekStart)}>
+            <Group gap={6} mt={4} role="radiogroup" aria-label={`The day ${name}’s week starts`}>
+              {weekdays.map((day, i) => (
+                <Chip key={day} name="weekStart" value={String(i + 1)} aria-label={day}>
+                  {day.slice(0, 3)}
+                </Chip>
+              ))}
+            </Group>
+          </Chip.Group>
+        </Input.Wrapper>
+        <Group gap="xs">
+          <Button type="submit" loading={fetcher.state !== 'idle'}>
+            Save
+          </Button>
+          <Button variant="default" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+        </Group>
+      </Stack>
+    </fetcher.Form>
+  );
+}
+
 export default function ManageMembers({ loaderData, actionData }: Route.ComponentProps) {
   const { people, viewer } = loaderData;
   const { words } = useClub();
@@ -146,6 +266,9 @@ export default function ManageMembers({ loaderData, actionData }: Route.Componen
               <Text size="sm">{capitalize(roleWord(person.role, words))}</Text>
             )}
           </Group>
+          <Box mt="sm">
+            <WeekLimit {...person} />
+          </Box>
         </Card>
       ))}
     </Stack>

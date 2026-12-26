@@ -11,12 +11,13 @@ export async function loadClub(db: Db, { timeZone, demo }: Pick<Deployment, 'tim
   // Fixed, because everyone would see a visitor's change, even on the sign-in page.
   if (demo) {
     const { club, logo = null, icon = null, appIcon = null } = demoSite;
-    return { ...club, offerMinutes: newClub.offerMinutes, timeZone, demo, logo, icon, appIcon };
+    const { offerMinutes, cancelHours } = newClub;
+    return { ...club, offerMinutes, cancelHours, timeZone, demo, logo, icon, appIcon };
   }
   const [row] = await db.select().from(schema.clubSettings);
   const pictures = { logo: null, icon: null, appIcon: null };
-  const { name, color, words, offerMinutes, logo, icon, appIcon } = row ?? { ...newClub, ...pictures };
-  return { name, color, words, offerMinutes, logo, icon, appIcon, timeZone, demo };
+  const { name, color, words, offerMinutes, cancelHours, logo, icon, appIcon } = row ?? { ...newClub, ...pictures };
+  return { name, color, words, offerMinutes, cancelHours, logo, icon, appIcon, timeZone, demo };
 }
 
 async function save(db: Db, change: Partial<ClubSettings & Pictures>) {

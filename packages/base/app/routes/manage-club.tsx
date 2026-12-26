@@ -30,7 +30,8 @@ export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Clu
 
 export function loader({ context }: Route.LoaderArgs) {
   requireOwner(context);
-  return { offerMinutes: context.get(appContext).club.offerMinutes };
+  const { offerMinutes, cancelHours } = context.get(appContext).club;
+  return { offerMinutes, cancelHours };
 }
 
 const refuse = (problem: string) => data({ problem, saved: undefined }, { status: 400 });
@@ -52,6 +53,7 @@ export async function action({ context, request }: Route.ActionArgs) {
           host: { one: form.get('host'), many: form.get('hosts') },
         },
         offerMinutes: form.get('offerMinutes'),
+        cancelHours: form.get('cancelHours'),
       });
       if (!parsed.success) return refuse(parsed.error.issues[0]!.message);
       await saveSettings(db, parsed.data);
@@ -216,7 +218,7 @@ function LogoSection() {
 
 export default function ManageClub({ loaderData }: Route.ComponentProps) {
   const { name, color, words, demo } = useClub();
-  const { offerMinutes } = loaderData;
+  const { offerMinutes, cancelHours } = loaderData;
   const fetcher = useFetcher<typeof action>();
   const [picked, setPicked] = useState(color);
   // Half-typed colors keep the last preview.
@@ -266,6 +268,21 @@ export default function ManageClub({ loaderData }: Route.ComponentProps) {
             <TextInput label="One host" name="host" defaultValue={words.host.one} {...word} />
             <TextInput label="Several hosts" name="hosts" defaultValue={words.host.many} {...word} />
           </SimpleGrid>
+          <Title order={2} mt="sm">
+            Cancelling
+          </Title>
+          <NumberInput
+            label="Hours before the start to cancel by"
+            description={`For members with a weekly limit. Cancelling in time gives the ${words.session.one} back for that week. After that, it still counts. Set each member’s limit on the Members page.`}
+            name="cancelHours"
+            defaultValue={cancelHours}
+            min={0}
+            max={168}
+            allowDecimal={false}
+            required
+            withAsterisk={false}
+            readOnly={demo}
+          />
           <Title order={2} mt="sm">
             Waitlist
           </Title>

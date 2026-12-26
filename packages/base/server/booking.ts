@@ -5,10 +5,11 @@
  * decides and writes in a single statement or batch, so two people can't take the same last spot.
  * Don't split a check from its write.
  */
+import { hasRoom, pastCutoff } from './allowance';
 
 export type BookResult =
   | { ok: true; status: 'booked' | 'waitlisted' }
-  | { ok: false; reason: 'already-booked' | 'not-found' | 'cancelled' | 'started' | 'hosting' };
+  | { ok: false; reason: 'already-booked' | 'not-found' | 'cancelled' | 'started' | 'hosting' | 'week-used' };
 
 /**
  * Whether a session is still far enough off to move people up without asking them. `now` is an SQL parameter.
@@ -17,13 +18,15 @@ export type BookResult =
 export const promotes = (session: string, now: string) =>
   `(${session}.starts_at > ${now} + coalesce((SELECT offer_minutes FROM club_settings), 60) * 60000)`;
 
-/** Moves people off the waitlist, oldest first, into whatever spots are free. */
+/** Moves people off the waitlist, oldest first, into whatever spots are free. Skips anyone whose week is used up. */
 function promote(db: D1Database, sessionId: number, now: Date) {
   return db
     .prepare(
-      `UPDATE booking SET status = 'booked', promoted_at = ?2
+      `UPDATE booking SET status = 'booked', promoted_at = ?2,
+         free_cancel = (SELECT ${pastCutoff('s', '?2')} FROM session s WHERE s.id = ?1)
        WHERE id IN (
-         SELECT id FROM booking WHERE session_id = ?1 AND status = 'waitlisted' ORDER BY id
+         SELECT b.id FROM booking b JOIN session mine ON mine.id = b.session_id
+         WHERE b.session_id = ?1 AND b.status = 'waitlisted' AND ${hasRoom('b.member_id', 'mine')} ORDER BY b.id
          LIMIT max(0,
            coalesce((SELECT s.capacity FROM session s
              WHERE s.id = ?1 AND s.status = 'scheduled' AND ${promotes('s', '?2')}), 0)
@@ -33,12 +36,13 @@ function promote(db: D1Database, sessionId: number, now: Date) {
     .bind(sessionId, now.getTime());
 }
 
-/** Everyone waiting, if there's a free spot that nobody was moved into. Run it after `promote`. */
+/** Everyone waiting who can take it, if there's a free spot that nobody was moved into. Run it after `promote`. */
 function waitingForOpenSpot(db: D1Database, sessionId: number, now: Date) {
   return db
     .prepare(
       `SELECT b.member_id AS memberId FROM booking b JOIN session s ON s.id = b.session_id
        WHERE s.id = ?1 AND s.status = 'scheduled' AND s.starts_at > ?2 AND b.status = 'waitlisted'
+         AND ${hasRoom('b.member_id', 's')}
          AND (SELECT count(*) FROM booking WHERE session_id = ?1 AND status = 'booked') < s.capacity`,
     )
     .bind(sessionId, now.getTime());
@@ -49,7 +53,7 @@ const memberIds = (result: D1Result | undefined) =>
 
 /**
  * Takes a free spot, or a place on the waitlist. Someone already waiting takes the spot they were offered.
- * A session's host can't take a spot in it, or wait for one.
+ * A session's host can't take a spot in it, or wait for one. Neither can someone who has used up that week.
  */
 export async function book(db: D1Database, sessionId: number, memberId: string, now: Date): Promise<BookResult> {
   const [taken, added] = await db.batch<{ status: 'booked' | 'waitlisted' }>([
@@ -59,6 +63,7 @@ export async function book(db: D1Database, sessionId: number, memberId: string, 
          WHERE session_id = ?1 AND member_id = ?2 AND status = 'waitlisted' AND EXISTS (
            SELECT 1 FROM session s
            WHERE s.id = ?1 AND s.status = 'scheduled' AND s.starts_at > ?3 AND s.host_id IS NOT ?2
+             AND ${hasRoom('?2', 's')}
              AND (SELECT count(*) FROM booking WHERE session_id = ?1 AND status = 'booked') < s.capacity)
          RETURNING status`,
       )
@@ -72,6 +77,7 @@ export async function book(db: D1Database, sessionId: number, memberId: string, 
            ?3
          FROM session s
          WHERE s.id = ?1 AND s.status = 'scheduled' AND s.starts_at > ?3 AND s.host_id IS NOT ?2
+           AND ${hasRoom('?2', 's')}
          ON CONFLICT DO NOTHING
          RETURNING status`,
       )
@@ -82,19 +88,40 @@ export async function book(db: D1Database, sessionId: number, memberId: string, 
 
   const session = await db
     .prepare(
-      `SELECT status, starts_at AS startsAt, host_id AS hostId, EXISTS (
-         SELECT 1 FROM booking WHERE session_id = ?1 AND member_id = ?2 AND status = 'waitlisted') AS waiting
-       FROM session WHERE id = ?1`,
+      `SELECT s.status, s.starts_at AS startsAt, s.host_id AS hostId, ${hasRoom('?2', 's')} AS room,
+         (SELECT status FROM booking WHERE session_id = ?1 AND member_id = ?2 AND status <> 'cancelled') AS mine
+       FROM session s WHERE s.id = ?1`,
     )
     .bind(sessionId, memberId)
-    .first<{ status: string; startsAt: number; hostId: string | null; waiting: number }>();
+    .first<{ status: string; startsAt: number; hostId: string | null; room: number; mine: string | null }>();
   if (!session) return { ok: false, reason: 'not-found' };
   if (session.status === 'cancelled') return { ok: false, reason: 'cancelled' };
   if (session.startsAt <= now.getTime()) return { ok: false, reason: 'started' };
   if (session.hostId === memberId) return { ok: false, reason: 'hosting' };
+  if (session.mine !== 'booked' && !session.room) return { ok: false, reason: 'week-used' };
   // Someone else took the open spot first.
-  if (session.waiting) return { ok: true, status: 'waitlisted' };
+  if (session.mine === 'waitlisted') return { ok: true, status: 'waitlisted' };
   return { ok: false, reason: 'already-booked' };
+}
+
+/**
+ * What a member should know before giving up a spot, or null if there's nothing: that it goes to someone `waiting`
+ * right away, or that it still `counts` toward their week.
+ */
+export async function beforeCancelling(db: D1Database, sessionId: number, memberId: string, now: Date) {
+  const row = await db
+    .prepare(
+      `SELECT ${promotes('s', '?3')} AND EXISTS (
+           SELECT 1 FROM booking b
+           WHERE b.session_id = s.id AND b.status = 'waitlisted' AND ${hasRoom('b.member_id', 's')}) AS waiting,
+         m.weekly_limit IS NOT NULL AND NOT mine.free_cancel AND ${pastCutoff('s', '?3')} AND NOT EXISTS (
+           SELECT 1 FROM booking b WHERE b.session_id = s.id AND b.member_id = m.id AND b.counts = 1) AS counts
+       FROM booking mine JOIN session s ON s.id = mine.session_id JOIN member m ON m.id = mine.member_id
+       WHERE mine.session_id = ?1 AND mine.member_id = ?2 AND mine.status = 'booked'`,
+    )
+    .bind(sessionId, memberId, now.getTime())
+    .first<{ waiting: number; counts: number }>();
+  return row && (row.waiting || row.counts) ? { waiting: Boolean(row.waiting), counts: Boolean(row.counts) } : null;
 }
 
 /** Members who have to be told about a free spot: `promoted` just got one, and `offered` can still take one. */
@@ -115,7 +142,10 @@ export async function cancelBooking(
       .bind(sessionId, memberId),
     db
       .prepare(
-        `UPDATE booking SET status = 'cancelled', cancelled_at = ?3
+        `UPDATE booking SET status = 'cancelled', cancelled_at = ?3,
+           counts = status = 'booked' AND NOT free_cancel
+             AND (SELECT weekly_limit FROM member WHERE id = ?2) IS NOT NULL
+             AND (SELECT ${pastCutoff('s', '?3')} FROM session s WHERE s.id = ?1)
          WHERE session_id = ?1 AND member_id = ?2 AND status <> 'cancelled'
            AND EXISTS (SELECT 1 FROM session WHERE id = ?1 AND starts_at > ?3)
          RETURNING member_id AS memberId`,

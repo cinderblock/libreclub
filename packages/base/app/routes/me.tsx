@@ -3,16 +3,19 @@ import { desc, eq } from 'drizzle-orm';
 import { useState } from 'react';
 import { data, Form, Link, useNavigation, useRevalidator } from 'react-router';
 import { z } from 'zod';
+import { cancelTerms, weeksBetween } from '../../server/allowance';
 import { appContext } from '../../server/context';
 import { noticeKinds, reminderTimes, type NoticeKind } from '../../server/notices';
 import { FEEDBACK_DAYS } from '../../server/reports';
 import { authPasskey, authUser, member, noticeChoice } from '../../server/schema';
+import { clubToday } from '../../server/schedule';
 import { sessionTime } from '../../server/time';
 import { isStaff, viewerContext, type Viewer } from '../../server/viewer';
 import { authClient } from '../auth-client';
 import { forgetDevice } from '../device';
 import { Notifications } from '../notifications';
 import { pageTitle, useClub } from '../root';
+import { CancelRule, useWeeks, WeekCounter } from '../week';
 import { capitalize, unbroken } from '../words';
 import type { Route } from './+types/me';
 
@@ -47,13 +50,23 @@ export async function loader({ context }: Route.LoaderArgs) {
     .all<{ id: number; title: string; startsAt: number; endsAt: number }>();
   const { results } = await d1
     .prepare(
-      `SELECT s.id, s.title, s.starts_at AS startsAt, s.ends_at AS endsAt, b.status
+      `SELECT s.id, s.title, s.starts_at AS startsAt, s.ends_at AS endsAt, b.status, s.local_date AS localDate,
+         b.free_cancel AS freeCancel
        FROM booking b JOIN session s ON s.id = b.session_id
        WHERE b.member_id = ? AND b.status <> 'cancelled' AND s.status = 'scheduled' AND s.ends_at > ?
        ORDER BY s.starts_at`,
     )
     .bind(viewer.id, now)
-    .all<{ id: number; title: string; startsAt: number; endsAt: number; status: string }>();
+    .all<{
+      id: number;
+      title: string;
+      startsAt: number;
+      endsAt: number;
+      status: string;
+      localDate: string;
+      freeCancel: number;
+    }>();
+  const today = clubToday(club.timeZone, new Date(now));
   const added = new Intl.DateTimeFormat('en-US', { timeZone: club.timeZone, dateStyle: 'medium' });
   const { name, email, showOnLists, reminderMinutes } = viewer;
   return {
@@ -73,8 +86,11 @@ export async function loader({ context }: Route.LoaderArgs) {
       name: name || 'Passkey',
       added: createdAt && added.format(createdAt),
     })),
+    allowance: await weeksBetween(d1, viewer, today, today),
+    cancelHours: club.cancelHours,
     upcoming: results.map(row => ({
       ...row,
+      ...cancelTerms(viewer, club, row, now),
       ...sessionTime(new Date(row.startsAt), new Date(row.endsAt), club.timeZone),
     })),
   };
@@ -192,12 +208,19 @@ function Passkeys({ passkeys }: { passkeys: Route.ComponentProps['loaderData']['
 }
 
 export default function Me({ loaderData, actionData }: Route.ComponentProps) {
-  const { viewer, passkeys, upcoming, past, choices, pushKey } = loaderData;
+  const { viewer, passkeys, upcoming, past, choices, pushKey, allowance, cancelHours } = loaderData;
+  const [week] = useWeeks(allowance, []);
   const { words, demo } = useClub();
   const busy = useNavigation().state !== 'idle';
   return (
     <Stack gap="xl">
       <Title order={1}>{unbroken(viewer.name)}</Title>
+      {week && (
+        <Stack component="section" gap="xs">
+          <WeekCounter week={week} />
+          <CancelRule hours={cancelHours} />
+        </Stack>
+      )}
       <Stack component="section" gap="xs">
         <Title order={2} size="h4">
           Your {words.session.many}
@@ -212,6 +235,11 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
               {row.day}, {row.start}
               {row.status === 'waitlisted' && ' · On the waitlist'}
             </Text>
+            {row.status === 'booked' && row.cancelBy && (
+              <Text size="sm" c="dimmed">
+                {row.late ? 'Cancelling now still counts' : `Cancel by ${unbroken(row.cancelBy)}`}
+              </Text>
+            )}
           </Card>
         ))}
       </Stack>

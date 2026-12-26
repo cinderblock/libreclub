@@ -29,7 +29,7 @@ export interface Website {
 
 /** Everything that makes one demo different from another. See `demo/index.ts`. */
 export interface Demo {
-  club: Omit<ClubSettings, 'offerMinutes'>;
+  club: Omit<ClubSettings, 'offerMinutes' | 'cancelHours'>;
   /** Addresses of pictures, from importing them. */
   logo?: string;
   icon?: string;

@@ -72,6 +72,14 @@ const problems = [
   { from: 14, topic: 'cleaning', text: 'The straps in the back could use a wash.', hoursAgo: 70, fixed: true },
 ];
 
+/** The member's new week starts in three days, so both weeks show on the schedule. */
+function limitMember(db: D1Database, club: DemoClub, now: Date) {
+  const { dayOfWeek } = Temporal.PlainDate.from(clubToday(club.timeZone, now)).add({ days: 3 });
+  return db
+    .prepare(`UPDATE member SET weekly_limit = 3, week_start = ?2 WHERE id = ?1`)
+    .bind(visitors.member.id, dayOfWeek);
+}
+
 const seeded = (db: D1Database) => db.prepare(`SELECT 1 FROM auth_user WHERE id = ?`).bind(visitors.owner.id).first();
 
 export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
@@ -128,6 +136,7 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
          FROM json_each(?) r JOIN session_template t ON t.id = r.value ->> 'templateId'`,
       )
       .bind(JSON.stringify(sessions)),
+    limitMember(db, club, now),
     // Fills each session with a different crowd: some half empty, some full with a waitlist.
     db
       .prepare(
@@ -181,6 +190,7 @@ async function prepareVisitor(db: D1Database, club: DemoClub, role: DemoRole) {
   await db.batch([
     db.prepare(`UPDATE auth_user SET name = ?2 WHERE id = ?1`).bind(id, name),
     db.prepare(`UPDATE member SET role = ?2 WHERE id = ?1`).bind(id, role),
+    limitMember(db, club, new Date()),
   ]);
   return id;
 }

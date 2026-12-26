@@ -1,0 +1,94 @@
+.week {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0;
+  background: var(--mantine-color-body);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+/* Stays in view while its own days scroll by, then the next week pushes it away. */
+.sticky {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+/* Keeps whatever has the keyboard's focus out from under it. */
+html:has(.sticky) {
+  scroll-padding-top: 6rem;
+}
+
+/* The line between two weeks. */
+.follows {
+  margin-top: 1.5rem;
+  border-top: 3px solid var(--mantine-color-anchor);
+}
+
+.day {
+  white-space: nowrap;
+}
+
+.count {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.dots {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.dot,
+.flying {
+  box-sizing: border-box;
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 2px solid var(--mantine-color-anchor);
+  border-radius: 50%;
+}
+
+.dot {
+  opacity: 0.45;
+}
+
+/* Fills once the dot on its way back has arrived. */
+.dot[data-full] {
+  background: var(--mantine-color-anchor);
+  opacity: 1;
+  transition:
+    background 120ms 400ms,
+    opacity 120ms 400ms;
+}
+
+.flying {
+  position: fixed;
+  z-index: 300;
+  background: var(--mantine-color-anchor);
+  pointer-events: none;
+}
+
+.number {
+  display: inline-block;
+  font-size: 1.15rem;
+  animation: change 350ms ease-out;
+}
+
+@keyframes change {
+  from {
+    transform: scale(1.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot[data-full] {
+    transition: none;
+  }
+
+  .number {
+    animation: none;
+  }
+}

@@ -10,6 +10,8 @@ export default defineConfig({
   // Settings differ, so servers running side by side would keep discarding a shared cache.
   cacheDir: demoDir ? 'node_modules/.vite-other-demo' : 'node_modules/.vite',
   resolve: { alias: demoDir ? { '#demo': path.join(demoDir, 'index.ts') } : {} },
+  // Found only when a staff page first opens, which would reload that page in the middle of a click.
+  optimizeDeps: { include: ['drizzle-orm', 'drizzle-orm/sqlite-core'] },
   plugins: [
     cloudflare({ persistState: process.env.STATE_DIR ? { path: process.env.STATE_DIR } : true }),
     reactRouter(),
