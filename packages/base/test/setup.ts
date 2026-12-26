@@ -7,6 +7,7 @@ await applyD1Migrations(env.DB, (env as unknown as { TEST_MIGRATIONS: D1Migratio
 beforeEach(async () => {
   // Children before parents, so foreign keys hold.
   const tables = [
+    'club_settings',
     'booking',
     'session',
     'session_template',

@@ -12,7 +12,7 @@ Each club runs its own copy, on its own Cloudflare account and domain, under its
 - **Schedule:** weekly series fill in the next four weeks. Times follow the club's clock across daylight saving changes.
 - **Booking:** a spot can't be double-booked. When one opens, the person who has waited longest gets it and an email.
 - **Privacy:** members' names are hidden from other members unless they choose to share them.
-- **Your words:** a club can call its sessions "classes" and its hosts "coaches".
+- **Your club's look and words:** an owner sets the name, logo, and color in the app, and can call sessions "classes" and hosts "coaches". Any color works, because text adjusts to stay readable.
 
 ## Run it locally
 
@@ -37,7 +37,7 @@ Set `"demo": true` in `CLUB` to let anyone look around as a member, a coach, or 
 
 ## How it fits together
 
-- `packages/base/server`: the database schema, booking, scheduling, sign-in, and email. No UI.
+- `packages/base/server`: the database schema, club settings, booking, scheduling, sign-in, email, and stored pictures. No UI.
 - `packages/base/app`: the pages, with React Router and Mantine, rendered on the server.
 - `packages/base/workers/app.ts`: the Cloudflare Worker that serves the pages and extends the schedule daily.
 

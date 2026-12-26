@@ -32,6 +32,12 @@ export async function identify(context: Context, request: Request): Promise<stri
   return headers.getSetCookie();
 }
 
+export function requireOwner(context: Context): Viewer {
+  const viewer = context.get(viewerContext);
+  if (viewer.role !== 'owner') throw data('Only an owner can do this.', { status: 403 });
+  return viewer;
+}
+
 export function requireStaff(context: Context): Viewer {
   const viewer = context.get(viewerContext);
   if (!isStaff(viewer)) {

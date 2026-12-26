@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { appContext } from '../../server/context';
 import { demoRoles } from '../../server/demo';
 import { authClient } from '../auth-client';
+import { ClubName } from '../club-name';
 import { DemoSignIn } from '../demo';
 import { pageTitle, useClub } from '../root';
 import type { Route } from './+types/sign-in';
@@ -75,7 +76,9 @@ function MemberSignIn() {
   return (
     <Container component="main" size="xs" py="xl">
       <Stack>
-        <Title order={1}>{club.name}</Title>
+        <Title order={1}>
+          <ClubName height={96} />
+        </Title>
         {problem && (
           <Alert color="red" role="alert">
             {problem}

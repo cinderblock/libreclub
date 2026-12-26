@@ -7,12 +7,21 @@ import type { BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthEndpoint } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
-import type { Club } from './config';
+import type { Club, ClubSettings } from './config';
 import { clubToday, extendSchedule } from './schedule';
 import type { Role } from './schema';
 
 export const demoRoles = ['member', 'staff', 'owner'] as const satisfies Role[];
 export type DemoRole = (typeof demoRoles)[number];
+
+/** Fixed, because everyone would see a visitor's change, even on the sign-in page. */
+export const demoClub: ClubSettings = {
+  name: 'LibreClub Demo',
+  color: '#087f5b',
+  words: { session: { one: 'class', many: 'classes' }, host: { one: 'coach', many: 'coaches' } },
+};
+
+type DemoClub = Pick<Club, 'timeZone' | 'demo'>;
 
 const visitors: Record<DemoRole, { id: string; name: string }> = {
   member: { id: 'demo-member', name: 'Morgan Reyes' },
@@ -67,7 +76,7 @@ const tables = [
 
 const seeded = (db: D1Database) => db.prepare(`SELECT 1 FROM auth_user WHERE id = ?`).bind(visitors.owner.id).first();
 
-export async function resetDemo(db: D1Database, club: Club, now: Date) {
+export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
   if (!club.demo) throw new Error('This club is not a demo');
   if (!(await seeded(db)) && (await db.prepare(`SELECT 1 FROM auth_user LIMIT 1`).first())) {
     throw new Error('Demo mode is on, but this database holds a real club. Refusing to reset it.');
@@ -120,7 +129,7 @@ export async function resetDemo(db: D1Database, club: Club, now: Date) {
 }
 
 /** Readies a visitor's account, undoing whatever an earlier visitor changed about it. */
-async function prepareVisitor(db: D1Database, club: Club, role: DemoRole) {
+async function prepareVisitor(db: D1Database, club: DemoClub, role: DemoRole) {
   if (!(await seeded(db))) await resetDemo(db, club, new Date());
   const { id, name } = visitors[role];
   await db.batch([
@@ -131,7 +140,7 @@ async function prepareVisitor(db: D1Database, club: Club, role: DemoRole) {
 }
 
 /** Signs a visitor in without a password. Exists for every club, but only answers in demo mode, and never over HTTP. */
-export function demoSignIn(db: D1Database, club: Club) {
+export function demoSignIn(db: D1Database, club: DemoClub) {
   return {
     id: 'libreclub-demo',
     endpoints: {

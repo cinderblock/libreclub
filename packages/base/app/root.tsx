@@ -28,12 +28,15 @@ import {
 } from 'react-router';
 import { appContext } from '../server/context';
 import type { Route } from './+types/root';
+import { brandColors, brandShades } from './brand';
+import { imageUrl } from './club-name';
+import classes from './root.module.css';
 
 export { shouldRevalidate } from './optimistic';
 
 export function loader({ context }: Route.LoaderArgs) {
-  const { name, color, words, demo } = context.get(appContext).club;
-  return { name, color, words, demo };
+  const { name, color, words, logo, icon, demo } = context.get(appContext).club;
+  return { name, color, words, logo, icon, demo };
 }
 
 export const meta: Route.MetaFunction = ({ loaderData }) => [{ title: loaderData?.name ?? 'LibreClub' }];
@@ -55,10 +58,13 @@ const readable = {
   autoContrast: true,
   // Black text on the lighter colors, where white would be hard to read.
   luminanceThreshold: 0.18,
+  primaryColor: 'brand',
+  defaultRadius: 'md',
+  focusClassName: classes.focus,
   components: { Badge: Badge.extend({ defaultProps: { tt: 'none' } }) },
 } as const;
 
-/** Mantine's default colors are too pale to read easily. These reach 4.5:1 for every color a club can pick. */
+/** Mantine's default colors are too pale to read easily. These reach 4.5:1, whatever color a club picks. */
 const darkerText: CSSVariablesResolver = theme => {
   const each = (name: string, change: (color: string) => string) =>
     Object.fromEntries(
@@ -67,16 +73,17 @@ const darkerText: CSSVariablesResolver = theme => {
   // Away from the text's color: black text gets a lighter button, and white text a darker one.
   const hover = (color: string) =>
     luminance(color) > theme.luminanceThreshold ? lighten(color, 0.1) : darken(color, 0.1);
+  const brand = brandColors(theme.colors.brand![9]);
   return {
     variables: each('filled-hover', hover),
     light: {
       ...each('light-color', color => darken(color, 0.35)),
-      '--mantine-color-anchor': darken(theme.colors[theme.primaryColor]![9], 0.35),
+      ...brand.light,
       '--mantine-color-dimmed': 'var(--mantine-color-gray-7)',
       '--mantine-color-error': 'var(--mantine-color-red-9)',
     },
     dark: {
-      '--mantine-color-anchor': theme.colors[theme.primaryColor]![3],
+      ...brand.dark,
       '--mantine-color-dimmed': '#a6a7ab',
       '--mantine-color-error': 'var(--mantine-color-red-4)',
     },
@@ -84,21 +91,26 @@ const darkerText: CSSVariablesResolver = theme => {
 };
 
 export function Layout({ children }: { children: ReactNode }) {
-  const color = useRouteLoaderData<typeof loader>('root')?.color ?? 'gray';
+  // Missing when the club's settings failed to load, so the error page is gray.
+  const { color = '#495057', icon = null } = useRouteLoaderData<typeof loader>('root') ?? {};
   return (
     <html lang="en" {...mantineHtmlProps}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <ColorSchemeScript defaultColorScheme="auto" />
-        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+        {icon ? (
+          <link rel="icon" href={imageUrl(icon)} type="image/png" />
+        ) : (
+          <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+        )}
         <Meta />
         <Links />
       </head>
       <body style={{ overflowWrap: 'break-word' }}>
         <MantineProvider
           defaultColorScheme="auto"
-          theme={createTheme({ primaryColor: color, defaultRadius: 'md', ...readable })}
+          theme={createTheme({ ...readable, colors: { brand: brandShades(color) } })}
           cssVariablesResolver={darkerText}
         >
           {children}

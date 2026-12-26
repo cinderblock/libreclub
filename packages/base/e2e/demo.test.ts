@@ -41,6 +41,12 @@ test('a visitor looks around as a member, then as the owner', async ({ page }) =
   await page.getByRole('link', { name: 'Weekly classes' }).click();
   await expect(page.getByRole('heading', { name: 'Weekly classes' })).toBeVisible();
   await shot(page, 'demo-series');
+
+  await page.getByRole('link', { name: 'Club settings' }).click();
+  await expect(page.getByText('the demo’s settings can’t be changed')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await shot(page, 'demo-club');
+  expect((await page.request.post('/manage/club', { form: { intent: 'remove-logo' } })).status()).toBe(403);
 });
 
 async function lookAround(page: Page, as: string) {

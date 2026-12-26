@@ -1,0 +1,5 @@
+/* Mantine's own ring uses the club's color as picked, which can be too pale to see. */
+.focus:focus-visible {
+  outline: 2px solid var(--mantine-color-anchor);
+  outline-offset: 2px;
+}

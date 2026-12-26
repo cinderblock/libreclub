@@ -3,16 +3,16 @@ import { drizzle } from 'drizzle-orm/d1';
 import { describe, expect, it } from 'vitest';
 import { createAuth } from '../server/auth';
 import type { Club } from '../server/config';
-import { resetDemo } from '../server/demo';
+import { demoClub, resetDemo } from '../server/demo';
 import * as schema from '../server/schema';
 import { addMembers, NOW } from './helpers';
 
 const club = (demo: boolean): Club => ({
-  name: 'Demo',
+  ...demoClub,
   timeZone: 'America/Los_Angeles',
-  color: 'blue',
-  words: { session: { one: 'class', many: 'classes' }, host: { one: 'coach', many: 'coaches' } },
   demo,
+  logo: null,
+  icon: null,
 });
 
 const auth = (demo: boolean) =>
@@ -22,6 +22,7 @@ const auth = (demo: boolean) =>
     club: club(demo),
     email: { send: async () => {} },
     origin: 'https://club.test',
+    passkeyDomain: 'club.test',
     ownerEmail: 'owner@example.com',
     secret: 'test-secret-test-secret-test-secret',
     waitUntil: () => {},

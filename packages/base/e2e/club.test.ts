@@ -38,8 +38,58 @@ let owner: Page;
 let ana: Page;
 let ben: Page;
 
-test('the owner signs in, adds a weekly class, and adds members', async ({ browser }) => {
+test('the owner signs in and sets up the club', async ({ browser }) => {
   owner = await signIn(browser, 'owner@example.com');
+  await expect(owner.getByText('No sessions these seven days.')).toBeVisible();
+  await owner.getByRole('link', { name: 'Club settings' }).click();
+  await owner.waitForLoadState('networkidle');
+  await owner.getByLabel('Name').fill('Example Gym');
+  await owner.getByLabel('Color').fill('#ffd43b');
+  await owner.getByLabel('One session').fill('class');
+  await owner.getByLabel('Several sessions').fill('classes');
+  await owner.getByLabel('One host').fill('coach');
+  await owner.getByLabel('Several hosts').fill('coaches');
+  await owner.getByRole('button', { name: 'Save' }).click();
+  await expect(owner.getByRole('status')).toHaveText('Saved');
+  await expect(owner.getByRole('banner')).toContainText('Example Gym');
+  await expect(owner.getByRole('link', { name: 'Weekly classes' })).toBeVisible();
+  await shot(owner, 'manage-club');
+
+  const pick = (name: string, mimeType: string, content: string) =>
+    owner.locator('input[type=file]').setInputFiles({ name, mimeType, buffer: Buffer.from(content) });
+  await pick('notes.png', 'image/png', 'not a picture');
+  await expect(owner.getByRole('alert')).toContainText('didn’t open as a picture');
+  await pick(
+    'logo.svg',
+    'image/svg+xml',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="60"><rect width="200" height="60" fill="#123"/><circle cx="30" cy="30" r="20" fill="#ffd43b"/></svg>',
+  );
+  const logo = owner.getByRole('banner').getByRole('img', { name: 'Example Gym' });
+  await expect(logo).toBeVisible();
+  await expect
+    .poll(() => logo.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]))
+    .toEqual([800, 240]);
+  // The picture is 10:3, however little room it has.
+  for (const picture of await owner.getByRole('img', { name: 'Example Gym' }).all())
+    expect(await picture.evaluate(img => getComputedStyle(img).objectFit)).toBe('contain');
+  await expect(owner.getByText('Logo saved', { exact: true })).toBeVisible();
+  const icon = (await owner.locator('link[rel=icon]').getAttribute('href'))!;
+  expect((await owner.request.get(icon)).headers()['content-type']).toBe('image/png');
+  await shot(owner, 'manage-club-logo');
+  await owner.emulateMedia({ colorScheme: 'dark' });
+  await shot(owner, 'manage-club-dark');
+  await owner.emulateMedia({ colorScheme: 'light' });
+
+  const old = (await logo.getAttribute('src'))!;
+  await owner.getByRole('button', { name: 'Remove logo' }).click();
+  await expect(logo).toHaveCount(0);
+  await expect(owner.getByText('Logo removed', { exact: true })).toBeVisible();
+  await expect(owner.getByRole('banner')).toContainText('Example Gym');
+  expect((await owner.request.get(old, { headers: { 'cache-control': 'no-cache' } })).status()).toBe(404);
+  await owner.goto('/');
+});
+
+test('the owner adds a weekly class, and adds members', async () => {
   await expect(owner.getByText('No classes these seven days.')).toBeVisible();
 
   await owner.getByRole('link', { name: 'Weekly classes' }).click();
@@ -134,11 +184,14 @@ test('someone who just misses the last spot is told they are waiting instead', a
 });
 
 test('members cannot reach staff pages or actions', async () => {
-  for (const url of ['/manage/series', '/manage/members']) expect((await ana.request.get(url)).status()).toBe(403);
+  for (const url of ['/manage/series', '/manage/members', '/manage/club'])
+    expect((await ana.request.get(url)).status()).toBe(403);
   const added = await ana.request.post('/manage/members', {
     form: { intent: 'add', name: 'X', email: 'x@example.com' },
   });
   expect(added.status()).toBe(403);
+  const renamed = await ana.request.post('/manage/club', { form: { intent: 'remove-logo' } });
+  expect(renamed.status()).toBe(403);
   const cancelled = await ana.request.post(new URL(ben.url()).pathname, { form: { intent: 'cancel-session' } });
   expect(cancelled.status()).toBe(403);
 });

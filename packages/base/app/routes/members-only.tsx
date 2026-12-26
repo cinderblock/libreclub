@@ -1,6 +1,7 @@
 import { Anchor, Box, Container, Group, ScrollArea, Text } from '@mantine/core';
 import { NavLink, Outlet } from 'react-router';
 import { identify, isStaff, viewerContext } from '../../server/viewer';
+import { ClubName } from '../club-name';
 import { DemoBanner } from '../demo';
 import { useClub } from '../root';
 import type { Route } from './+types/members-only';
@@ -18,7 +19,7 @@ export const middleware: Route.MiddlewareFunction[] = [
 
 export function loader({ context }: Route.LoaderArgs) {
   const viewer = context.get(viewerContext);
-  return { staff: isStaff(viewer), role: viewer.role };
+  return { staff: isStaff(viewer), owner: viewer.role === 'owner', role: viewer.role };
 }
 
 function NavItem({ to, children }: { to: string; children: string }) {
@@ -43,15 +44,18 @@ function NavItem({ to, children }: { to: string; children: string }) {
 }
 
 export default function MembersOnly({ loaderData }: Route.ComponentProps) {
-  const { name, words, demo } = useClub();
+  const { words, demo } = useClub();
   return (
     <>
       {demo && <DemoBanner role={loaderData.role} />}
       <Box component="header" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
         <Container size="sm" pt="sm">
-          <Text fw={800} size="lg">
-            {name}
-          </Text>
+          <Group justify="space-between" wrap="nowrap">
+            <Text component="div" fw={800} size="lg" miw={0}>
+              <ClubName height={48} />
+            </Text>
+            {loaderData.owner && <NavItem to="/manage/club">Club settings</NavItem>}
+          </Group>
           <ScrollArea type="never" mx={-8}>
             <Group component="nav" aria-label="Main" gap="xs" wrap="nowrap" p={4}>
               <NavItem to="/">Schedule</NavItem>

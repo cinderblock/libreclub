@@ -16,6 +16,7 @@ export interface AuthDeps {
   club: Club;
   email: EmailSender;
   origin: string;
+  passkeyDomain: string;
   ownerEmail: string;
   secret: string;
   waitUntil: (promise: Promise<unknown>) => void;
@@ -23,7 +24,8 @@ export interface AuthDeps {
 
 const LINK_MINUTES = 15;
 
-export function createAuth({ d1, db, club, email, origin, ownerEmail, secret, waitUntil }: AuthDeps) {
+export function createAuth(deps: AuthDeps) {
+  const { d1, db, club, email, origin, passkeyDomain, ownerEmail, secret, waitUntil } = deps;
   const normalize = (address: string) => address.trim().toLowerCase();
 
   /** People join by being added by staff. The one exception is the very first sign-in, by the owner. */
@@ -88,7 +90,7 @@ export function createAuth({ d1, db, club, email, origin, ownerEmail, secret, wa
           waitUntil(sendLink(address, url).catch(error => console.error('Sign-in email failed', error)));
         },
       }),
-      passkey({ rpID: new URL(origin).hostname, rpName: club.name, origin }),
+      passkey({ rpID: passkeyDomain, rpName: club.name, origin }),
       demoSignIn(d1, club),
     ],
   });

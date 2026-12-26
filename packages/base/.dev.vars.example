@@ -7,4 +7,6 @@ OWNER_EMAIL=owner@example.com
 EMAIL_FROM=club@example.com
 # The site's address. Ignored by the dev server, which uses the address you opened.
 PUBLIC_ORIGIN=https://club.example.com
-CLUB={"name":"Example Gym","timeZone":"America/Los_Angeles","color":"indigo","words":{"session":{"one":"class","many":"classes"},"host":{"one":"coach","many":"coaches"}}}
+# passkeyDomain is the domain passkeys belong to. Use the shortest one you own, so they survive a move
+# from app.example.com to example.com. The dev server ignores it. The rest is on the club settings page.
+CLUB={"timeZone":"America/Los_Angeles","passkeyDomain":"example.com"}

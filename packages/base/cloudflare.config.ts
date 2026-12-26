@@ -19,6 +19,8 @@ const clubSettings = {
   EMAIL_FROM: bindings.secret(),
   PUBLIC_ORIGIN: bindings.secret(),
   CLUB: bindings.secret(),
+  // Holds the logo. The demo takes no pictures, so it has no bucket.
+  MEDIA: bindings.r2({ name: 'libreclub-media' }),
 };
 
 /** The public demo has nothing to hide. It never sends email, so its addresses go nowhere. */
@@ -28,10 +30,8 @@ const demoSettings = {
   PUBLIC_ORIGIN: bindings.text('https://demo.libreclub.tomsawyerlabs.com'),
   CLUB: bindings.text(
     JSON.stringify({
-      name: 'LibreClub Demo',
       timeZone: 'America/Los_Angeles',
-      color: 'teal',
-      words: { session: { one: 'class', many: 'classes' }, host: { one: 'coach', many: 'coaches' } },
+      passkeyDomain: 'demo.libreclub.tomsawyerlabs.com',
       demo: true,
     }),
   ),

@@ -15,12 +15,15 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - Demo visitors pick member, coach, or owner with no sign-in. Sample data resets every night, and email is off.
 - This repo goes public when the homepage does, after a sweep of its whole history.
 - Pushing to this repo needs no asking.
+- LibreClub works both beside a club's existing website and as the whole website (2026-12-25). See "Club website".
 
 ## Architecture
 
 - React Router 8 on one Worker, Mantine UI, Drizzle on D1, better-auth. One deployment and one database per club.
 - Booking is a single SQL statement and D1 runs writes one at a time, so spots can't be double-booked. This replaced an earlier idea of a Durable Object per session, which would have been a second source of truth. A Durable Object is still the likely choice for a live leaderboard.
-- A club's name, time zone, color, and words come from the `CLUB` variable.
+- An owner sets the club's name, logo, color, and words in the app (`/manage/club`). They live in the one-row `club_settings` table. The `CLUB` variable holds only what can't change from inside: time zone, passkey domain, and demo mode.
+- Pictures go through the `ImageStore` interface, backed by R2 in the club's own account. The browser turns any picture into a small PNG before uploading, and the server accepts nothing else. A picture can be fetched only while it's in use.
+- The demo's club settings are fixed, and it has no bucket, so strangers can't publish names or pictures on it.
 - Email goes through the `EmailSender` interface, backed by Cloudflare Email Service.
 
 ### Modules (not built yet; design with the gym module)
@@ -28,6 +31,24 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - A module is a typed object that adds tables and migrations, routes, navigation, session and profile panels, notification types, privacy fields, and importers. Module tables may reference base tables, never the reverse.
 - Modules are chosen at build time. No third-party plugins, runtime loading, or stable public API until a second real module exists.
 - Out of scope for the base: one-on-one appointments, and room or equipment rental.
+
+## Club website
+
+One setting, the website, on or off:
+
+- **Off:** the club keeps its own site and LibreClub runs at an address such as `app.club.example`. `/` goes to the schedule.
+- **On:** LibreClub is the whole site. `/` is a public home page with sign-in in the header.
+
+The schedule lives at `/schedule` either way, so switching breaks no links to it. Name, logo, colors, and photos are shared.
+
+Pages are made of ready-made sections that owners choose, reorder, and fill in: cover photo, text, photo gallery, hosts, live schedule, prices, hours and map, contact. It is not a free-form page builder. A club that wants a fully custom design keeps its own site.
+
+Passkeys belong to `passkeyDomain`, which can be the domain above the site's own. A club that sets it to `club.example` can move from `app.club.example` to `club.example` without anyone adding a new passkey.
+
+1. [x] Club settings page, picture storage, passkey domain
+2. [ ] Website switch, public home page, and sections
+3. [ ] Extra pages from the same sections
+4. [ ] Schedule that other sites can embed
 
 ## Progress
 
@@ -41,7 +62,10 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - [x] Deploy the homepage and the demo (2026-12-25)
 - [x] Hosts can't book their own session, instant booking updates, and list animation (`plans/booking-feedback.md`)
 - [ ] Setup and update guide for a club on its own Cloudflare account, tested on a clean account
-- [ ] PWA: manifest, icons, offline page
+- [x] Club settings: name, logo, color, and words
+- [ ] Club website (see above)
+- [ ] Show the logo in emails, which are plain text today
+- [ ] PWA: manifest, icons (from the club's logo), offline page
 - [ ] Web push, session reminders, and choosing which notifications to get
 - [ ] Booking and cancellation cutoffs
 - [ ] Editing a series, one-off sessions, attendance check-in
@@ -77,5 +101,6 @@ These are the steps the setup guide has to cover.
 
 1. Email sending set up for the domain that `EMAIL_FROM` uses.
 2. `BETTER_AUTH_SECRET`, `OWNER_EMAIL`, `EMAIL_FROM`, `PUBLIC_ORIGIN`, and `CLUB` set on the Worker.
-3. D1 created in `wnam`, and migrations applied before the Worker goes live.
-4. The club's own domain attached. Passkeys are tied to it, so a club that changes its domain later has everyone add a new passkey.
+3. D1 created in `wnam`, and migrations applied before the Worker goes live. The R2 bucket `libreclub-media` created too.
+4. The club's own domain attached, and `passkeyDomain` in `CLUB` set to the shortest domain the club owns. Changing it later makes everyone add a new passkey.
+5. The owner signs in and fills in Club settings.

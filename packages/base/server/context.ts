@@ -1,9 +1,11 @@
 import { drizzle, type DrizzleD1Database } from 'drizzle-orm/d1';
 import { createContext } from 'react-router';
 import { createAuth, type Auth } from './auth';
-import { parseClub, type Club } from './config';
+import { checkPasskeyDomain, type Club, type Deployment } from './config';
 import { CloudflareEmailSender, type EmailSender } from './email';
+import { R2ImageStore, type ImageStore } from './images';
 import * as schema from './schema';
+import { loadClub } from './settings';
 
 export interface App {
   auth: Auth;
@@ -13,15 +15,23 @@ export interface App {
   /** For booking and scheduling, which rely on single statements. */
   d1: D1Database;
   email: EmailSender;
+  /** Missing in a demo, where strangers could use it to publish pictures. */
+  images?: ImageStore;
   origin: string;
   waitUntil: (promise: Promise<unknown>) => void;
 }
 
 export const appContext = createContext<App>();
 
-export function createApp(env: Env, waitUntil: App['waitUntil'], origin: string): App {
-  const club = parseClub(env.CLUB);
+export async function createApp(
+  env: Env,
+  deployment: Deployment,
+  waitUntil: App['waitUntil'],
+  origin: string,
+): Promise<App> {
+  checkPasskeyDomain(deployment.passkeyDomain, origin);
   const db = drizzle(env.DB, { schema });
+  const club = await loadClub(db, deployment);
   // A demo never sends email, or strangers could use it to write to anyone.
   const email: EmailSender = club.demo
     ? { send: async () => {} }
@@ -32,9 +42,12 @@ export function createApp(env: Env, waitUntil: App['waitUntil'], origin: string)
     club,
     email,
     origin,
+    passkeyDomain: deployment.passkeyDomain,
     ownerEmail: env.OWNER_EMAIL,
     secret: env.BETTER_AUTH_SECRET,
     waitUntil,
   });
-  return { auth, club, db, d1: env.DB, email, origin, waitUntil };
+  if (!club.demo && !env.MEDIA) throw new Error('The MEDIA bucket is missing');
+  const images = club.demo || !env.MEDIA ? undefined : new R2ImageStore(env.MEDIA);
+  return { auth, club, db, d1: env.DB, email, images, origin, waitUntil };
 }

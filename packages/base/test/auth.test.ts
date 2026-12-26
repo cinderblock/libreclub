@@ -3,6 +3,7 @@ import { getAuthTables } from 'better-auth/db';
 import { drizzle } from 'drizzle-orm/d1';
 import { describe, expect, it } from 'vitest';
 import { createAuth } from '../server/auth';
+import { newClub } from '../server/config';
 import type { OutgoingEmail } from '../server/email';
 import * as schema from '../server/schema';
 import { addMembers } from './helpers';
@@ -15,15 +16,10 @@ function setup() {
   const auth = createAuth({
     d1: env.DB,
     db: drizzle(env.DB, { schema }),
-    club: {
-      name: 'Test Club',
-      timeZone: 'UTC',
-      color: 'blue',
-      words: { session: { one: 'class', many: 'classes' }, host: { one: 'coach', many: 'coaches' } },
-      demo: false,
-    },
+    club: { ...newClub, name: 'Test Club', timeZone: 'UTC', demo: false, logo: null, icon: null },
     email: { send: async email => void sent.push(email) },
     origin,
+    passkeyDomain: 'club.test',
     ownerEmail: 'Owner@example.com',
     secret: 'test-secret-test-secret-test-secret',
     waitUntil: promise => void pending.push(promise),

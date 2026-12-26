@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import type { ClubSettings } from './config';
 
 const now = sql`(unixepoch() * 1000)`;
 const timestamp = (name: string) => integer(name, { mode: 'timestamp_ms' });
@@ -107,6 +108,20 @@ export const member = sqliteTable('member', {
   showOnLists: integer('show_on_lists', { mode: 'boolean' }).notNull().default(false),
   createdAt: timestamp('created_at').notNull().default(now),
 });
+
+/** What an owner has set about the club. A single row, missing until the first change. */
+export const clubSettings = sqliteTable(
+  'club_settings',
+  {
+    id: integer().primaryKey(),
+    name: text().notNull(),
+    color: text().notNull(),
+    words: text({ mode: 'json' }).$type<ClubSettings['words']>().notNull(),
+    logo: text(),
+    icon: text(),
+  },
+  t => [check('club_settings_single', sql`${t.id} = 1`)],
+);
 
 /** A weekly series. Real sessions are created from it a few weeks ahead. */
 export const sessionTemplate = sqliteTable(
