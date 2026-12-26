@@ -57,8 +57,8 @@ export async function extendSchedule(db: D1Database, timeZone: string, now: Date
   // One JSON parameter, because D1 allows only 100 bound parameters per statement.
   const result = await db
     .prepare(
-      `INSERT INTO session (template_id, title, host_id, capacity, local_date, starts_at, ends_at)
-       SELECT t.id, t.title, t.host_id, t.capacity, r.value ->> 'localDate', r.value ->> 'startsAt', r.value ->> 'endsAt'
+      `INSERT INTO session (template_id, title, host_id, capacity, minimum, local_date, starts_at, ends_at)
+       SELECT t.id, t.title, t.host_id, t.capacity, t.minimum, r.value ->> 'localDate', r.value ->> 'startsAt', r.value ->> 'endsAt'
        FROM json_each(?) r JOIN session_template t ON t.id = r.value ->> 'templateId'
        WHERE true
        ON CONFLICT (template_id, local_date) DO NOTHING`,
@@ -73,7 +73,7 @@ export interface Upcoming {
   title: string;
   startsAt: number;
   endsAt: number;
-  /** Spots nobody holds or waits for. */
+  /** Free spots. */
   left: number;
 }
 
@@ -82,7 +82,7 @@ export async function upcoming(db: D1Database, now: Date, days: number): Promise
   const { results } = await db
     .prepare(
       `SELECT s.id, s.title, s.starts_at AS startsAt, s.ends_at AS endsAt, max(0, s.capacity - count(b.id)) AS left
-       FROM session s LEFT JOIN booking b ON b.session_id = s.id AND b.status <> 'cancelled'
+       FROM session s LEFT JOIN booking b ON b.session_id = s.id AND b.status = 'booked'
        WHERE s.status = 'scheduled' AND s.starts_at > ?1 AND s.local_date IN (
          SELECT DISTINCT local_date FROM session WHERE status = 'scheduled' AND starts_at > ?1
          ORDER BY local_date LIMIT ?2
@@ -94,13 +94,16 @@ export async function upcoming(db: D1Database, now: Date, days: number): Promise
   return results;
 }
 
-/** Stops a series today and cancels its sessions that haven't started. Returns the members who had a place. */
+/** Stops a series today and cancels its sessions that haven't started. Returns everyone with a place, and the hosts. */
 export async function endSeries(db: D1Database, templateId: number, today: string, now: Date) {
   const [affected] = await db.batch([
     db
       .prepare(
         `SELECT DISTINCT b.member_id AS memberId FROM booking b JOIN session s ON s.id = b.session_id
-         WHERE s.template_id = ?1 AND s.starts_at > ?2 AND s.status = 'scheduled' AND b.status <> 'cancelled'`,
+         WHERE s.template_id = ?1 AND s.starts_at > ?2 AND s.status = 'scheduled' AND b.status <> 'cancelled'
+         UNION
+         SELECT host_id FROM session
+         WHERE template_id = ?1 AND starts_at > ?2 AND status = 'scheduled' AND host_id IS NOT NULL`,
       )
       .bind(templateId, now.getTime()),
     db.prepare(`UPDATE session_template SET ends_on = ?2 WHERE id = ?1`).bind(templateId, today),

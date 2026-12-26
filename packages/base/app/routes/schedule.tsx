@@ -1,8 +1,8 @@
 import { Anchor, Badge, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
 import { data, isRouteErrorResponse, Link } from 'react-router';
-import { book, cancelBooking, type BookResult } from '../../server/booking';
-import { appContext } from '../../server/context';
-import { tellPromoted } from '../../server/notify';
+import { book, cancelBooking, promotes, reachedMinimum, type BookResult } from '../../server/booking';
+import { appContext, type App } from '../../server/context';
+import { tellMinimum, tellMoved } from '../../server/notify';
 import { clubToday, DAYS_AHEAD } from '../../server/schedule';
 import { sessionTime, zoneName } from '../../server/time';
 import { isStaff, viewerContext } from '../../server/viewer';
@@ -24,9 +24,17 @@ interface Row {
   waiting: number;
   mine: 'booked' | 'waitlisted' | null;
   hosting: number;
+  promotes: number;
 }
 
-type Listed = Omit<Row, 'hosting'> & { hosting: boolean; day: string; start: string; end: string; started: boolean };
+type Listed = Omit<Row, 'hosting' | 'promotes'> & {
+  hosting: boolean;
+  promotes: boolean;
+  day: string;
+  start: string;
+  end: string;
+  started: boolean;
+};
 
 export { shouldRevalidate } from '../optimistic';
 
@@ -46,7 +54,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
          count(CASE WHEN b.status = 'booked' THEN 1 END) AS booked,
          count(CASE WHEN b.status = 'waitlisted' THEN 1 END) AS waiting,
          max(CASE WHEN b.member_id = ?3 THEN b.status END) AS mine,
-         s.host_id IS ?3 AS hosting
+         s.host_id IS ?3 AS hosting, ${promotes('s', '?4')} AS promotes
        FROM session s
        LEFT JOIN auth_user u ON u.id = s.host_id
        LEFT JOIN booking b ON b.session_id = s.id AND b.status <> 'cancelled'
@@ -63,6 +71,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     days.at(-1)!.sessions.push({
       ...row,
       hosting: Boolean(row.hosting),
+      promotes: Boolean(row.promotes),
       day,
       start,
       end,
@@ -84,35 +93,45 @@ const problems: Record<Exclude<Extract<BookResult, { ok: false }>['reason'], 'ho
   started: 'This has already started.',
 };
 
-const wouldLoseSpot = (d1: D1Database, session: number, viewer: string) =>
+const wouldLoseSpot = (d1: D1Database, session: number, viewer: string, now: Date) =>
   d1
     .prepare(
-      `SELECT 1 FROM booking mine JOIN booking other ON other.session_id = mine.session_id AND other.status = 'waitlisted'
-       WHERE mine.session_id = ? AND mine.member_id = ? AND mine.status = 'booked' LIMIT 1`,
+      `SELECT 1 FROM booking mine JOIN session s ON s.id = mine.session_id AND ${promotes('s', '?3')}
+       JOIN booking other ON other.session_id = mine.session_id AND other.status = 'waitlisted'
+       WHERE mine.session_id = ?1 AND mine.member_id = ?2 AND mine.status = 'booked' LIMIT 1`,
     )
-    .bind(session, viewer)
+    .bind(session, viewer, now.getTime())
     .first();
+
+async function tellIfEnough(app: App, session: number, now: Date) {
+  const reached = await reachedMinimum(app.d1, session, now);
+  if (reached) await tellMinimum(app, session, reached.hostId, reached.minimum);
+}
 
 export async function action({ context, request }: Route.ActionArgs): Promise<BookingAnswer> {
   const app = context.get(appContext);
   const viewer = context.get(viewerContext);
+  const now = new Date();
   const form = await request.formData();
   const id = Number(form.get('session'));
   if (!Number.isInteger(id)) throw data('Bad request', { status: 400 });
 
   switch (form.get('intent')) {
     case 'book': {
-      const result = await book(app.d1, id, viewer.id, new Date());
-      if (result.ok) return { mine: result.status };
+      const result = await book(app.d1, id, viewer.id, now);
+      if (result.ok) {
+        if (result.status === 'booked') app.waitUntil(tellIfEnough(app, id, now));
+        return { mine: result.status };
+      }
       const { host, session } = app.club.words;
       if (result.reason === 'hosting') return { problem: `You’re the ${host.one} for this ${session.one}.` };
       return { problem: problems[result.reason] };
     }
     case 'cancel': {
       // Someone waiting gets the spot right away, so there's no taking it back. Checked here because the page may be old.
-      if (!form.has('sure') && (await wouldLoseSpot(app.d1, id, viewer.id))) return { ask: true };
-      const { cancelled, promoted } = await cancelBooking(app.d1, id, viewer.id, new Date());
-      app.waitUntil(tellPromoted(app, id, promoted));
+      if (!form.has('sure') && (await wouldLoseSpot(app.d1, id, viewer.id, now))) return { ask: true };
+      const { cancelled, ...moved } = await cancelBooking(app.d1, id, viewer.id, now);
+      app.waitUntil(tellMoved(app, id, moved));
       return cancelled ? { mine: null } : { problem: 'It’s too late to give up this spot.' };
     }
     default:
@@ -218,6 +237,12 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
           ))}
         </Stack>
       ))}
+      <Text size="sm" mt="md">
+        Something broken, dirty, or run out?{' '}
+        <Anchor component={Link} to="/report" inherit>
+          Report a problem
+        </Anchor>
+      </Text>
     </Stack>
   );
 }

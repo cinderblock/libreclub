@@ -5,6 +5,7 @@ import { createAuth, type Auth } from './auth';
 import { checkPasskeyDomain, type Club, type Deployment } from './config';
 import { CloudflareEmailSender, type EmailSender } from './email';
 import { R2ImageStore, type ImageStore } from './images';
+import { WebPushSender, type PushSender } from './push';
 import * as schema from './schema';
 import { loadClub } from './settings';
 import type { Demo, Website } from './site';
@@ -20,6 +21,8 @@ export interface App {
   /** Missing in a demo, where strangers could use it to publish pictures. */
   images?: ImageStore;
   origin: string;
+  /** Missing in a demo, where strangers share accounts and would get each other's notifications. */
+  push?: PushSender;
   /** The public home page. Only demos have one until owners can build theirs in the app. */
   website?: Website;
   unofficial?: Demo['unofficial'];
@@ -55,5 +58,6 @@ export async function createApp(
   if (!club.demo && !env.MEDIA) throw new Error('The MEDIA bucket is missing');
   const images = club.demo || !env.MEDIA ? undefined : new R2ImageStore(env.MEDIA);
   const { website, unofficial }: Partial<Demo> = club.demo ? demoSite : {};
-  return { auth, club, db, d1: env.DB, email, images, origin, website, unofficial, waitUntil };
+  const push = club.demo ? undefined : new WebPushSender(env.DB, origin);
+  return { auth, club, db, d1: env.DB, email, images, origin, push, website, unofficial, waitUntil };
 }

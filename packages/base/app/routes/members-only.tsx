@@ -1,9 +1,11 @@
 import { Anchor, Box, Container, Group, ScrollArea, Text } from '@mantine/core';
-import { Link, NavLink, Outlet } from 'react-router';
+import { useEffect } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { appContext } from '../../server/context';
 import { identify, isStaff, viewerContext } from '../../server/viewer';
 import { ClubName } from '../club-name';
 import { DemoBanner } from '../demo';
+import { refreshDevice } from '../device';
 import { useClub } from '../root';
 import type { Route } from './+types/members-only';
 
@@ -18,18 +20,24 @@ export const middleware: Route.MiddlewareFunction[] = [
   },
 ];
 
-export function loader({ context }: Route.LoaderArgs) {
-  const viewer = context.get(viewerContext);
-  const website = Boolean(context.get(appContext).website);
-  return { website, staff: isStaff(viewer), owner: viewer.role === 'owner', role: viewer.role };
+export async function loader({ context }: Route.LoaderArgs) {
+  const { d1, website } = context.get(appContext);
+  const { role } = context.get(viewerContext);
+  const staff = isStaff({ role });
+  const problems = staff
+    ? await d1
+        .prepare(`SELECT count(*) AS n FROM report WHERE topic IS NOT NULL AND done_at IS NULL`)
+        .first<number>('n')
+    : 0;
+  return { website: Boolean(website), staff, owner: role === 'owner', role, problems };
 }
 
-function NavItem({ to, children }: { to: string; children: string }) {
+function NavItem({ to, end = true, children }: { to: string; end?: boolean; children: string }) {
   return (
     <Anchor
       component={NavLink}
       to={to}
-      end
+      end={end}
       c="inherit"
       underline="never"
       py="xs"
@@ -47,6 +55,13 @@ function NavItem({ to, children }: { to: string; children: string }) {
 
 export default function MembersOnly({ loaderData }: Route.ComponentProps) {
   const { words, demo } = useClub();
+  const managing = useLocation().pathname.startsWith('/manage');
+  const reports = loaderData.problems ? ` (${loaderData.problems})` : '';
+
+  useEffect(() => {
+    if (!demo) refreshDevice().catch((error: unknown) => console.error(error));
+  }, [demo]);
+
   return (
     <>
       {demo && <DemoBanner role={loaderData.role} />}
@@ -62,16 +77,26 @@ export default function MembersOnly({ loaderData }: Route.ComponentProps) {
                 <ClubName height={48} />
               )}
             </Text>
-            {loaderData.owner && <NavItem to="/manage/club">Club settings</NavItem>}
           </Group>
           <ScrollArea type="never" mx={-8}>
             <Group component="nav" aria-label="Main" gap="xs" wrap="nowrap" p={4}>
               <NavItem to="/schedule">Schedule</NavItem>
-              {loaderData.staff && <NavItem to="/manage/series">{`Weekly ${words.session.many}`}</NavItem>}
-              {loaderData.staff && <NavItem to="/manage/members">Members</NavItem>}
               <NavItem to="/me">Me</NavItem>
+              {loaderData.staff && (
+                <NavItem to="/manage" end={false}>
+                  {`Manage${reports}`}
+                </NavItem>
+              )}
             </Group>
           </ScrollArea>
+          {managing && loaderData.staff && (
+            <Group component="nav" aria-label="Manage" mx={-4} pb={4} style={{ gap: '0 var(--mantine-spacing-xs)' }}>
+              <NavItem to="/manage/series">{`Weekly ${words.session.many}`}</NavItem>
+              <NavItem to="/manage/members">Members</NavItem>
+              <NavItem to="/manage/reports">{`Reports${reports}`}</NavItem>
+              {loaderData.owner && <NavItem to="/manage/club">Club settings</NavItem>}
+            </Group>
+          )}
         </Container>
       </Box>
       <Container component="main" size="sm" py="lg">

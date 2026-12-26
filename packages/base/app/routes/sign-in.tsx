@@ -7,6 +7,7 @@ import { demoRoles } from '../../server/demo';
 import { authClient } from '../auth-client';
 import { ClubName } from '../club-name';
 import { DemoSignIn } from '../demo';
+import { useInstalled } from '../device';
 import { pageTitle, useClub } from '../root';
 import type { Route } from './+types/sign-in';
 
@@ -38,21 +39,25 @@ function MemberSignIn() {
   const [params] = useSearchParams();
   const next = safeNext(params.get('next'));
   const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState<'link' | 'passkey'>();
+  const [busy, setBusy] = useState<'email' | 'passkey'>();
+  // A link from an email opens in the phone's browser, which can't sign in to the installed app. A code can.
+  const byCode = useInstalled();
   const [sent, setSent] = useState(false);
   const [problem, setProblem] = useState(
     params.has('error') ? 'That link has expired or was already used. Ask for a new one.' : undefined,
   );
 
-  async function sendLink(event: FormEvent) {
+  async function sendEmail(event: FormEvent) {
     event.preventDefault();
-    setBusy('link');
+    setBusy('email');
     setProblem(undefined);
-    const { error } = await authClient.signIn.magicLink({
-      email,
-      callbackURL: next,
-      errorCallbackURL: `/sign-in?${new URLSearchParams({ next })}`,
-    });
+    const { error } = byCode
+      ? await authClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' })
+      : await authClient.signIn.magicLink({
+          email,
+          callbackURL: next,
+          errorCallbackURL: `/sign-in?${new URLSearchParams({ next })}`,
+        });
     setBusy(undefined);
     if (error)
       setProblem(
@@ -63,13 +68,29 @@ function MemberSignIn() {
     else setSent(true);
   }
 
+  async function useCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const otp = String(new FormData(event.currentTarget).get('code')).replace(/\s/g, '');
+    setBusy('email');
+    setProblem(undefined);
+    const { error } = await authClient.signIn.emailOtp({ email, otp });
+    if (error) {
+      setBusy(undefined);
+      setProblem(
+        error.status === 429
+          ? 'Too many tries. Wait a minute, then try again.'
+          : 'That code is wrong or has expired. Check it, or ask for a new one.',
+      );
+    } else window.location.assign(next);
+  }
+
   async function usePasskey() {
     setBusy('passkey');
     setProblem(undefined);
     const { error } = await authClient.signIn.passkey();
     if (error) {
       setBusy(undefined);
-      setProblem('No passkey was used. Try again, or get a link by email.');
+      setProblem(`No passkey was used. Try again, or get a ${byCode ? 'code' : 'link'} by email.`);
     } else window.location.assign(next);
   }
 
@@ -86,7 +107,26 @@ function MemberSignIn() {
         )}
         {sent ? (
           <Alert role="status" title="Check your email">
-            If {email} belongs to a member, a sign-in link is on its way. It works for 15 minutes.
+            If {email} belongs to a member, a sign-in {byCode ? 'code' : 'link'} is on its way. It works for 15 minutes.
+            {byCode && (
+              <form onSubmit={useCode}>
+                <Stack gap="xs" mt="sm" align="flex-start">
+                  <TextInput
+                    label="Code"
+                    name="code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                    withAsterisk={false}
+                    size="md"
+                    w={160}
+                  />
+                  <Button type="submit" loading={busy === 'email'}>
+                    Sign in
+                  </Button>
+                </Stack>
+              </form>
+            )}
             <Button variant="subtle" size="compact-sm" px={0} mt="xs" display="block" onClick={() => setSent(false)}>
               Use a different address
             </Button>
@@ -94,14 +134,14 @@ function MemberSignIn() {
         ) : (
           <>
             <Text>First time here? Use the email address you gave {club.name}.</Text>
-            <Button size="md" onClick={usePasskey} loading={busy === 'passkey'} disabled={busy === 'link'}>
+            <Button size="md" onClick={usePasskey} loading={busy === 'passkey'} disabled={busy === 'email'}>
               Sign in with a passkey
             </Button>
             <Text size="sm" c="dimmed">
               Uses your face, fingerprint, or device PIN. You can add one on your Me page.
             </Text>
             <Divider label="or" />
-            <form onSubmit={sendLink}>
+            <form onSubmit={sendEmail}>
               <Stack>
                 <TextInput
                   label="Email"
@@ -112,8 +152,14 @@ function MemberSignIn() {
                   value={email}
                   onChange={event => setEmail(event.currentTarget.value)}
                 />
-                <Button type="submit" variant="light" size="md" loading={busy === 'link'} disabled={busy === 'passkey'}>
-                  Email me a sign-in link
+                <Button
+                  type="submit"
+                  variant="light"
+                  size="md"
+                  loading={busy === 'email'}
+                  disabled={busy === 'passkey'}
+                >
+                  Email me a sign-in {byCode ? 'code' : 'link'}
                 </Button>
               </Stack>
             </form>

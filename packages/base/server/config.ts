@@ -54,6 +54,12 @@ export const settingsSchema = z.object({
     .regex(/^#[0-9a-f]{6}$/, 'Pick a color, or enter a hex code like #087f5b.'),
   /** What this club calls things. The code always says "session" and "host". */
   words: z.object({ session: word, host: word }),
+  /** This close to the start, a free spot goes to whoever takes it first, not the next on the waitlist. */
+  offerMinutes: z.coerce
+    .number('Enter a number of minutes.')
+    .int('Enter a whole number of minutes.')
+    .min(0, 'Enter 0 minutes or more.')
+    .max(1440, 'Enter 1440 minutes (a day) or less.'),
 });
 
 export type ClubSettings = z.infer<typeof settingsSchema>;
@@ -63,10 +69,14 @@ export const newClub: ClubSettings = {
   name: 'LibreClub',
   color: '#364fc7',
   words: { session: { one: 'session', many: 'sessions' }, host: { one: 'host', many: 'hosts' } },
+  offerMinutes: 60,
 };
 
 export interface Club extends ClubSettings, Pick<Deployment, 'timeZone' | 'demo'> {
-  /** Names of stored pictures, or a demo's own addresses, which start with a slash. The icon is the logo on a square. */
+  /** Names of stored pictures, or a demo's own addresses, which start with a slash. */
   logo: string | null;
+  /** The logo on a clear square, for browser tabs. */
   icon: string | null;
+  /** The logo on a solid square, for phones' home screens. */
+  appIcon: string | null;
 }

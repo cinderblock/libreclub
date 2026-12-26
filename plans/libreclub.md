@@ -24,7 +24,8 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - An owner sets the club's name, logo, color, and words in the app (`/manage/club`). They live in the one-row `club_settings` table. The `CLUB` variable holds only what can't change from inside: time zone, passkey domain, and demo mode.
 - Pictures go through the `ImageStore` interface, backed by R2 in the club's own account. The browser turns any picture into a small PNG before uploading, and the server accepts nothing else. A picture can be fetched only while it's in use.
 - The demo's club settings are fixed, and it has no bucket, so strangers can't publish names or pictures on it.
-- Email goes through the `EmailSender` interface, backed by Cloudflare Email Service.
+- Email goes through the `EmailSender` interface, backed by Cloudflare Email Service. Push goes through `PushSender`, backed by the browsers' own push services with no company in between.
+- In the last hour before a session (owners can change how long), nobody is moved off the waitlist without asking. Everyone waiting is told, and the first to tap gets the spot.
 
 ### Modules (not built yet; design with the gym module)
 
@@ -67,8 +68,8 @@ Passkeys belong to `passkeyDomain`, which can be the domain above the site's own
 - [x] Club settings: name, logo, color, and words
 - [ ] Club website (see above)
 - [ ] Show the logo in emails, which are plain text today
-- [ ] PWA: manifest, icons (from the club's logo), offline page
-- [ ] Web push, session reminders, and choosing which notifications to get
+- [x] Phone app: manifest, icon from the club's logo, offline page, and sign-in by emailed code (2026-12-26)
+- [x] Notifications by push and email, with a choice for each kind (`server/notices.ts`), reminders, minimum sign-ups, cancellation reasons, feedback, and problem reports (2026-12-26)
 - [ ] Booking and cancellation cutoffs
 - [ ] Editing a series, one-off sessions, attendance check-in
 - [ ] Removing or pausing a member, plans tracked by staff, photo, emergency contact
@@ -92,6 +93,12 @@ Everything it ranked "before the demo goes public" is done. Still open:
 `DEMO_DIR` replaces `packages/base/demo` with another folder: `index.ts` (name, color, words, logo, class times, website) and `deploy.json` (Worker, database, address).
 
 ## Findings
+
+- iPhones allow notifications only from an app on the Home Screen, and that app can't share a sign-in with Safari. An emailed link opens in Safari, so the installed app asks for a code instead.
+- Push keys are made on first use and stored in the database, so a club has nothing to set up.
+- Demo visitors share accounts, so the demo has no real push. Its button shows an example made on the phone itself.
+- `cloudflare.config.ts` and the Worker can't import the same file: the dev server then fails with "Failed to load url /workers/crons.ts ... Does the file exist?". Both read `workers/crons.json` instead.
+- Headless Chromium always says `Notification.permission` is `denied`, even with permission granted, so the browser tests replace it.
 
 - A club with two locations has nowhere to say which one a session is at. The base has no locations yet.
 - React Router's `request.url` can be the address of a page's data (`/sessions/3.data`). Use the `url` argument for anything a person is sent back to.

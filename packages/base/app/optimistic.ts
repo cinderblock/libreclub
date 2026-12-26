@@ -7,6 +7,8 @@ export interface Spots {
   booked: number;
   waiting: number;
   mine: Mine;
+  /** Whether a freed spot goes straight to the next person waiting. Close to the start, whoever takes it first gets it. */
+  promotes: boolean;
 }
 
 /** What the server answers when someone books or cancels. */
@@ -24,13 +26,13 @@ export interface BookingAnswer {
 export const shouldRevalidate = ({ actionResult, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) =>
   (actionResult as BookingAnswer | undefined)?.unreachable ? false : defaultShouldRevalidate;
 
-export const isFull = ({ capacity, booked, waiting }: Spots) => booked + waiting >= capacity;
+export const isFull = ({ capacity, booked }: Spots) => booked >= capacity;
 
 /** Whether giving up this spot hands it to someone on the waitlist. */
-export const promotesNext = ({ capacity, booked, waiting, mine }: Spots) =>
-  mine === 'booked' && waiting > 0 && booked <= capacity;
+export const promotesNext = ({ capacity, booked, waiting, mine, promotes }: Spots) =>
+  promotes && mine === 'booked' && waiting > 0 && booked <= capacity;
 
-/** The likely result of booking, or the real one once the server has said which it was. */
+/** The likely result of booking or taking an offered spot, or the real one once the server has said which it was. */
 export function afterBooking<T extends Spots>(spots: T, mine: Mine = isFull(spots) ? 'waitlisted' : 'booked'): T {
   return {
     ...spots,

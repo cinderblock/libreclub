@@ -61,13 +61,15 @@ export function useBooking<T extends Bookable>(session: T) {
     /** What happened, when it isn't what the page first showed. */
     surprise: answer?.mine && last && answer.mine !== last.guess ? answer.mine : null,
     onSubmit(event: SubmitEvent<HTMLFormElement>) {
-      const sure = new FormData(event.currentTarget).has('sure');
+      const submitted = new FormData(event.currentTarget, event.nativeEvent.submitter);
+      const sure = submitted.has('sure');
       const at = Date.now();
       if (fetcher.state === 'submitting' || (!sure && last && at - last.at < DOUBLE_TAP_MS)) {
         event.preventDefault();
         return;
       }
-      setLast({ was: shown.mine, guess: shown.mine ? null : isFull(shown) ? 'waitlisted' : 'booked', at });
+      const guess = submitted.get('intent') === 'cancel' ? null : isFull(shown) ? 'waitlisted' : 'booked';
+      setLast({ was: shown.mine, guess, at });
     },
   };
 }
@@ -146,6 +148,8 @@ export function BookingStatus({ booking }: { booking: Booking }) {
 export function BookButton({ booking }: { booking: Booking }) {
   const { fetcher, session, shown, answer, willAsk, pending, onSubmit } = booking;
   const full = isFull(shown);
+  /** A spot opened too late to be handed out, so the first person waiting to tap takes it. */
+  const offered = shown.mine === 'waitlisted' && !full;
   const label = shown.mine === 'booked' ? 'Cancel' : shown.mine ? 'Leave waitlist' : full ? 'Join waitlist' : 'Book';
   return (
     <div style={{ flexShrink: 0 }}>
@@ -169,6 +173,20 @@ export function BookButton({ booking }: { booking: Booking }) {
         (shown.mine || !shown.hosting) && (
           <fetcher.Form method="post" action="/schedule" onSubmit={onSubmit}>
             <input type="hidden" name="session" value={session.id} />
+            {offered && (
+              <Button
+                type="submit"
+                name="intent"
+                value="book"
+                mb="xs"
+                display="block"
+                aria-disabled={pending}
+                className={`${styles.fades} ${pending ? styles.pending : ''}`}
+                aria-label={`Take the spot: ${session.title}, ${session.start}`}
+              >
+                Take the spot
+              </Button>
+            )}
             <Button
               type="submit"
               name="intent"

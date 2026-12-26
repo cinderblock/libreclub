@@ -2,7 +2,7 @@ import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { passkey } from '@better-auth/passkey';
 import { betterAuth } from 'better-auth';
 import { APIError } from 'better-auth/api';
-import { magicLink } from 'better-auth/plugins';
+import { emailOTP, magicLink } from 'better-auth/plugins';
 import { eq } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import type { Club } from './config';
@@ -35,7 +35,8 @@ export function createAuth(deps: AuthDeps) {
     return !anyone;
   }
 
-  async function sendLink(address: string, url: string) {
+  /** Writes only to people who can sign in. The caller answers the same either way. */
+  async function sendSignIn(address: string, how: string) {
     const [known] = await db
       .select({ id: schema.authUser.id })
       .from(schema.authUser)
@@ -44,15 +45,29 @@ export function createAuth(deps: AuthDeps) {
     await email.send({
       to: address,
       subject: `Sign in to ${club.name}`,
-      text: `Open this link to sign in to ${club.name}:\n\n${url}\n\nIt works once, for ${LINK_MINUTES} minutes. If you didn't ask for it, you can ignore this email.`,
+      text: `${how}\n\nIt works once, for ${LINK_MINUTES} minutes. If you didn't ask for it, you can ignore this email.`,
     });
   }
+
+  // Runs after the response, so the reply doesn't reveal by its timing who is a member.
+  const sendLater = (address: string, how: string) =>
+    waitUntil(sendSignIn(address, how).catch(error => console.error('Sign-in email failed', error)));
 
   return betterAuth({
     appName: club.name,
     baseURL: origin,
     secret,
     telemetry: { enabled: false },
+    // Come with the emailed codes, but there are no passwords here, and addresses are changed by staff.
+    disabledPaths: [
+      '/email-otp/check-verification-otp',
+      '/email-otp/verify-email',
+      '/email-otp/request-password-reset',
+      '/email-otp/reset-password',
+      '/forget-password/email-otp',
+      '/email-otp/request-email-change',
+      '/email-otp/change-email',
+    ],
     database: drizzleAdapter(db, {
       provider: 'sqlite',
       schema: {
@@ -85,9 +100,15 @@ export function createAuth(deps: AuthDeps) {
       magicLink({
         expiresIn: LINK_MINUTES * 60,
         storeToken: 'hashed',
-        // Runs after the response, so the reply doesn't reveal by its timing who is a member.
-        sendMagicLink: async ({ email: address, url }) => {
-          waitUntil(sendLink(address, url).catch(error => console.error('Sign-in email failed', error)));
+        sendMagicLink: async ({ email: address, url }) =>
+          sendLater(address, `Open this link to sign in to ${club.name}:\n\n${url}`),
+      }),
+      // For the installed app. An emailed link opens in the phone's browser, which the app can't share a sign-in with.
+      emailOTP({
+        expiresIn: LINK_MINUTES * 60,
+        storeOTP: 'hashed',
+        sendVerificationOTP: async ({ email: address, otp, type }) => {
+          if (type === 'sign-in') sendLater(address, `Your code to sign in to ${club.name} is:\n\n${otp}`);
         },
       }),
       passkey({ rpID: passkeyDomain, rpName: club.name, origin }),

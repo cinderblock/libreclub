@@ -2,6 +2,7 @@ import '@mantine/core/styles.css';
 import {
   Badge,
   Button,
+  Chip,
   ColorSchemeScript,
   Container,
   createTheme,
@@ -15,7 +16,7 @@ import {
   Title,
   type CSSVariablesResolver,
 } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import {
   isRouteErrorResponse,
   Link,
@@ -29,15 +30,15 @@ import {
 import { appContext } from '../server/context';
 import type { Route } from './+types/root';
 import { brandColors, brandShades } from './brand';
-import { imageUrl } from './club-name';
+import { appIconUrl, imageUrl } from './club-name';
 import classes from './root.module.css';
 
 export { shouldRevalidate } from './optimistic';
 
 export function loader({ context }: Route.LoaderArgs) {
   const { club, unofficial } = context.get(appContext);
-  const { name, color, words, logo, icon, demo } = club;
-  return { name, color, words, logo, icon, demo, unofficial };
+  const { name, color, words, logo, icon, appIcon, demo } = club;
+  return { name, color, words, logo, icon, appIcon, demo, unofficial };
 }
 
 export const meta: Route.MetaFunction = ({ loaderData }) => [{ title: loaderData?.name ?? 'LibreClub' }];
@@ -62,7 +63,11 @@ const readable = {
   primaryColor: 'brand',
   defaultRadius: 'md',
   focusClassName: classes.focus,
-  components: { Badge: Badge.extend({ defaultProps: { tt: 'none' } }) },
+  components: {
+    Badge: Badge.extend({ defaultProps: { tt: 'none' } }),
+    // Without a color of its own, a chosen chip ignores `autoContrast`.
+    Chip: Chip.extend({ defaultProps: { color: 'brand' } }),
+  },
 } as const;
 
 /** Mantine's default colors are too pale to read easily. These reach 4.5:1, whatever color a club picks. */
@@ -93,7 +98,12 @@ const darkerText: CSSVariablesResolver = theme => {
 
 export function Layout({ children }: { children: ReactNode }) {
   // Missing when the club's settings failed to load, so the error page is gray.
-  const { color = '#495057', icon = null, unofficial } = useRouteLoaderData<typeof loader>('root') ?? {};
+  const {
+    color = '#495057',
+    icon = null,
+    appIcon = null,
+    unofficial,
+  } = useRouteLoaderData<typeof loader>('root') ?? {};
   return (
     <html lang="en" {...mantineHtmlProps}>
       <head>
@@ -105,6 +115,8 @@ export function Layout({ children }: { children: ReactNode }) {
         ) : (
           <link rel="icon" href="/icon.svg" type="image/svg+xml" />
         )}
+        <link rel="apple-touch-icon" href={appIconUrl(appIcon)} />
+        <link rel="manifest" href="/manifest.webmanifest" />
         {unofficial && <meta name="robots" content="noindex, nofollow" />}
         <Meta />
         <Links />
@@ -137,6 +149,10 @@ function Unofficial() {
 }
 
 export default function Root() {
+  useEffect(() => {
+    // Missing where the page isn't secure, such as a phone on the dev server.
+    navigator.serviceWorker?.register('/sw.js').catch((error: unknown) => console.error(error));
+  }, []);
   return (
     <>
       <Unofficial />

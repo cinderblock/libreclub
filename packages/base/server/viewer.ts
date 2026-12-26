@@ -9,13 +9,16 @@ export interface Viewer {
   email: string;
   role: Role;
   showOnLists: boolean;
+  reminderMinutes: number;
+  /** This sign-in, which notifications on this device belong to. */
+  authSessionId: string;
 }
 
 export const viewerContext = createContext<Viewer>();
 
 type Context = Readonly<RouterContextProvider>;
 
-export const isStaff = (viewer: Viewer) => viewer.role !== 'member';
+export const isStaff = (viewer: Pick<Viewer, 'role'>) => viewer.role !== 'member';
 
 /**
  * Loads who is signed in, or sends them to sign in. Returns the cookies that keep them signed in.
@@ -30,7 +33,16 @@ export async function identify(context: Context, request: Request, page: URL): P
   const { id, name, email } = response.user;
   const [row] = await db.select().from(member).where(eq(member.id, id));
   if (!row) throw data('This account is not a member.', { status: 403 });
-  context.set(viewerContext, { id, name, email, role: row.role, showOnLists: row.showOnLists });
+  const { role, showOnLists, reminderMinutes } = row;
+  context.set(viewerContext, {
+    id,
+    name,
+    email,
+    role,
+    showOnLists,
+    reminderMinutes,
+    authSessionId: response.session.id,
+  });
   return headers.getSetCookie();
 }
 

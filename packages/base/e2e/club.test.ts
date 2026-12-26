@@ -32,6 +32,20 @@ async function signIn(browser: Browser, address: string) {
   return page;
 }
 
+/** Headless browsers always say notifications are blocked, even with permission. */
+const allowNotifications = (page: Page) =>
+  page.addInitScript(() => {
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+    Notification.requestPermission = async () => 'granted';
+  });
+
+/** Staff pages sit behind one link. */
+async function manage(page: Page, name: string) {
+  await page.getByRole('link', { name: /^Manage/ }).click();
+  await page.getByRole('navigation', { name: 'Manage' }).getByRole('link', { name }).click();
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+}
+
 const book = (page: Page) => page.getByRole('button', { name: /^Book: Noon/ }).first();
 
 let owner: Page;
@@ -41,7 +55,7 @@ let ben: Page;
 test('the owner signs in and sets up the club', async ({ browser }) => {
   owner = await signIn(browser, 'owner@example.com');
   await expect(owner.getByText('No sessions these seven days.')).toBeVisible();
-  await owner.getByRole('link', { name: 'Club settings' }).click();
+  await manage(owner, 'Club settings');
   await owner.waitForLoadState('networkidle');
   await owner.getByLabel('Name').fill('Example Gym');
   await owner.getByLabel('Color').fill('#ffd43b');
@@ -73,6 +87,10 @@ test('the owner signs in and sets up the club', async ({ browser }) => {
   for (const picture of await owner.getByRole('img', { name: 'Example Gym' }).all())
     expect(await picture.evaluate(img => getComputedStyle(img).objectFit)).toBe('contain');
   await expect(owner.getByText('Logo saved', { exact: true })).toBeVisible();
+  await expect(owner.locator('link[rel=apple-touch-icon]')).toHaveAttribute('href', /^\/images\/app-icon-/);
+  const manifest = await (await owner.request.get('/manifest.webmanifest')).json();
+  expect(manifest).toMatchObject({ name: 'Example Gym', display: 'standalone', theme_color: '#ffd43b' });
+  expect((await owner.request.get(manifest.icons[0].src)).headers()['content-type']).toBe('image/png');
   const icon = (await owner.locator('link[rel=icon]').getAttribute('href'))!;
   expect((await owner.request.get(icon)).headers()['content-type']).toBe('image/png');
   await shot(owner, 'manage-club-logo');
@@ -92,7 +110,7 @@ test('the owner signs in and sets up the club', async ({ browser }) => {
 test('the owner adds a weekly class, and adds members', async () => {
   await expect(owner.getByText('No classes these seven days.')).toBeVisible();
 
-  await owner.getByRole('link', { name: 'Weekly classes' }).click();
+  await manage(owner, 'Weekly classes');
   await owner.getByLabel('Name').fill('Noon Strength');
   await owner.getByLabel('Starts at').fill('12:00');
   await owner.getByLabel('Spots').fill('1');
@@ -106,7 +124,7 @@ test('the owner adds a weekly class, and adds members', async () => {
   await expect(owner.getByText('Mon, Tue, Wed, Thu, Fri, Sat, Sun at 12:00 PM, 60 min')).toBeVisible();
   await shot(owner, 'manage-series');
 
-  await owner.getByRole('link', { name: 'Members' }).click();
+  await manage(owner, 'Members');
   await expect(owner.getByRole('heading', { name: 'Members' })).toBeVisible();
   for (const name of ['Ana', 'Ben']) {
     await owner.getByLabel('Name').fill(name);
@@ -149,7 +167,7 @@ test('members book, wait, and move up when a spot opens', async ({ browser }) =>
   await expect(ben.locator('body')).not.toContainText('Ana');
   expect(await (await ben.request.get(ben.url())).text()).not.toContain('Ana');
   await owner.goto(new URL(ben.url()).pathname);
-  await expect(owner.getByText('Ana')).toBeVisible();
+  await expect(owner.getByText('Ana', { exact: true })).toBeVisible();
   await shot(owner, 'session');
 
   // Ben is waiting, so giving up the spot asks first, even though Ana's page is from before he joined.
@@ -184,7 +202,7 @@ test('someone who just misses the last spot is told they are waiting instead', a
 });
 
 test('members cannot reach staff pages or actions', async () => {
-  for (const url of ['/manage/series', '/manage/members', '/manage/club'])
+  for (const url of ['/manage/series', '/manage/members', '/manage/reports', '/manage/club'])
     expect((await ana.request.get(url)).status()).toBe(403);
   const added = await ana.request.post('/manage/members', {
     form: { intent: 'add', name: 'X', email: 'x@example.com' },
@@ -194,6 +212,108 @@ test('members cannot reach staff pages or actions', async () => {
   expect(renamed.status()).toBe(403);
   const cancelled = await ana.request.post(new URL(ben.url()).pathname, { form: { intent: 'cancel-session' } });
   expect(cancelled.status()).toBe(403);
+});
+
+test('a member turns on notifications, and chooses which to get', async () => {
+  await allowNotifications(ana);
+  // There's no push service either, so this stands in for one.
+  await ana.addInitScript(() => {
+    let device: PushSubscription | null = null;
+    const fake = {
+      endpoint: 'https://web.push.apple.com/test',
+      unsubscribe: async () => ((device = null), true),
+      toJSON: () => ({ endpoint: 'https://web.push.apple.com/test', keys: { p256dh: 'p', auth: 'a' } }),
+    };
+    PushManager.prototype.subscribe = async options => {
+      if (typeof options?.applicationServerKey !== 'string') throw new Error('No key');
+      return (device = fake as unknown as PushSubscription);
+    };
+    PushManager.prototype.getSubscription = async () => device;
+  });
+  const sent: URLSearchParams[] = [];
+  await ana.route('/me/device', async route => {
+    sent.push(new URLSearchParams(route.request().postData()!));
+    await route.fulfill({ json: { ok: true } });
+  });
+  await ana.goto('/me');
+  await ana.getByRole('button', { name: 'Turn on notifications' }).click();
+  await expect(ana.getByText('Notifications are on for this device.')).toBeVisible();
+  expect(sent[0]!.get('intent')).toBe('add');
+  expect(sent[0]!.get('subscription')).toContain('web.push.apple.com');
+
+  const reminders = ana.getByRole('group', { name: 'Reminders for classes I booked' });
+  await expect(reminders.getByLabel('Push')).toBeChecked();
+  await expect(reminders.getByLabel('Email')).not.toBeChecked();
+  await reminders.getByText('Email').click();
+  await ana.getByRole('radiogroup', { name: 'How long before' }).getByText('2 hours', { exact: true }).click();
+  await ana.waitForLoadState('networkidle');
+  await ana.reload();
+  await expect(reminders.getByLabel('Email')).toBeChecked();
+  await expect(reminders.getByLabel('Push')).toBeChecked();
+  await expect(ana.getByRole('radio', { name: '2 hours', exact: true })).toBeChecked();
+  // Members aren't offered what only staff can get.
+  await expect(ana.getByRole('group', { name: 'Someone reports a problem' })).toHaveCount(0);
+  await shot(ana, 'notifications');
+});
+
+test('a member reports a problem, and hears when it is fixed', async () => {
+  await ana.goto('/schedule');
+  await ana.getByRole('link', { name: 'Report a problem' }).click();
+  await ana.waitForLoadState('networkidle');
+  await ana.getByLabel('What’s wrong, and where?').fill('The faucet drips.');
+  await ana.getByRole('button', { name: 'Send' }).click();
+  await expect(ana.getByRole('alert')).toHaveText('Pick what kind of problem it is.');
+  await ana.getByText('Broken or leaking').click();
+  await ana.getByRole('button', { name: 'Send' }).click();
+  await expect(ana.getByRole('status')).toContainText('Thank you!');
+  await expect(ana.getByText(/^Reported /)).toBeVisible();
+  await shot(ana, 'report');
+  await expect.poll(() => emailsTo('owner@example.com').at(-1)!.subject).toBe('Problem reported at Example Gym');
+
+  await owner.goto('/schedule');
+  await owner.getByRole('link', { name: 'Manage (1)' }).click();
+  await owner.getByRole('link', { name: 'Reports (1)' }).click();
+  await owner.getByRole('button', { name: 'Mark fixed: The faucet drips.' }).click();
+  await expect(owner.getByText(/^Fixed /)).toBeVisible();
+  await expect(owner.getByRole('link', { name: 'Reports', exact: true })).toBeVisible();
+  await shot(owner, 'manage-reports');
+  await ana.reload();
+  await expect(ana.getByText(/^Fixed /)).toBeVisible();
+});
+
+test('the installed app signs in with a code, because links open in the browser', async ({ browser }) => {
+  const app = await (await browser.newContext()).newPage();
+  await app.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+  await app.goto('/sign-in');
+  const before = emailsTo('ben@example.com').length;
+  await expect(async () => {
+    await app.getByLabel('Email').fill('ben@example.com');
+    await app.getByRole('button', { name: 'Email me a sign-in code' }).click();
+    await expect(app.getByLabel('Code')).toBeVisible({ timeout: 10_000 });
+  }).toPass();
+  await expect.poll(() => emailsTo('ben@example.com').length).toBeGreaterThan(before);
+  await app.getByLabel('Code').fill('000000');
+  await app.getByRole('button', { name: 'Sign in' }).click();
+  await expect(app.getByRole('alert')).toContainText('That code is wrong');
+  await shot(app, 'sign-in-code');
+  await app.getByLabel('Code').fill(/^\d{6}$/m.exec(emailsTo('ben@example.com').at(-1)!.text)![0]);
+  await app.getByRole('button', { name: 'Sign in' }).click();
+  await expect(app.getByRole('heading', { name: 'Schedule' })).toBeVisible();
+});
+
+test('without a connection, the app says so', async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage();
+  await page.goto('/sign-in');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller)
+      await new Promise(resolve =>
+        navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }),
+      );
+  });
+  await page.context().setOffline(true);
+  await page.goto('/schedule');
+  await expect(page.getByRole('heading', { name: 'No connection' })).toBeVisible();
 });
 
 test('a member adds a passkey and signs in with it', async () => {
@@ -226,9 +346,11 @@ test('a member adds a passkey and signs in with it', async () => {
 });
 
 test('the owner cancels a class and everyone in it hears about it', async () => {
-  await owner.reload();
+  await owner.goto(new URL(ben.url()).pathname);
   await owner.getByRole('button', { name: 'Cancel this class' }).click();
+  await owner.getByLabel('Reason (optional)').fill('Burst pipe');
   await owner.getByRole('button', { name: 'Yes, cancel it' }).click();
-  await expect(owner.getByText('This class is cancelled.')).toBeVisible();
+  await expect(owner.getByText('This class is cancelled. Reason: Burst pipe')).toBeVisible();
   await expect.poll(() => emailsTo('ben@example.com').at(-1)!.subject).toMatch(/^Cancelled: Noon Strength/);
+  expect(emailsTo('ben@example.com').at(-1)!.text).toContain('Reason: Burst pipe');
 });

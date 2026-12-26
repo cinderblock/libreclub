@@ -4,7 +4,15 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: path.join(import.meta.dirname, `.run/demo/${name}.png`), fullPage: true });
 
+/** Headless browsers always say notifications are blocked, even with permission. */
+const allowNotifications = (page: Page) =>
+  page.addInitScript(() => {
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+    Notification.requestPermission = async () => 'granted';
+  });
+
 test('a visitor looks around as a member, then as the owner', async ({ page }) => {
+  await allowNotifications(page);
   await page.goto('/');
   await shot(page, 'demo-choose');
   await page.getByRole('button', { name: 'Look around as a member' }).click();
@@ -23,10 +31,22 @@ test('a visitor looks around as a member, then as the owner', async ({ page }) =
   await page.getByRole('link', { name: 'Me', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Morgan Reyes' })).toBeVisible();
   await expect(page.getByText('Passkeys')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Show me an example' })).toBeVisible();
+  await shot(page, 'demo-me');
+  await page.getByRole('link', { name: /^Give feedback on/ }).click();
+  await page.waitForLoadState('networkidle');
+  await page.getByLabel('How was it?').fill('Loved it.');
+  await page.getByRole('button', { name: 'Send feedback' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Thank you!' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Switch' }).click();
   await page.getByRole('button', { name: 'Look around as the owner' }).click();
   await expect(page.getByText('Owner view')).toBeVisible();
+  await page.getByRole('link', { name: 'Manage (2)' }).click();
+  await page.getByRole('link', { name: 'Reports (2)' }).click();
+  await expect(page.getByText('Loved it.')).toBeVisible();
+  await expect(page.getByText('The faucet in the bathroom keeps dripping.')).toBeVisible();
+  await shot(page, 'demo-reports');
   await page.getByRole('link', { name: 'Members' }).click();
   const role = page.getByRole('radiogroup', { name: 'Role for Aisha Khan' });
   await expect(role.getByText('Coach')).toBeVisible();
@@ -38,6 +58,7 @@ test('a visitor looks around as a member, then as the owner', async ({ page }) =
   // Every link in the menu fits on a small phone.
   await page.setViewportSize({ width: 360, height: 700 });
   await expect(page.getByRole('link', { name: 'Me', exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('link', { name: 'Club settings' })).toBeInViewport({ ratio: 1 });
   await page.getByRole('link', { name: 'Weekly classes' }).click();
   await expect(page.getByRole('heading', { name: 'Weekly classes' })).toBeVisible();
   await shot(page, 'demo-series');

@@ -8,6 +8,12 @@ const demo = JSON.parse(
   readFileSync(path.resolve(import.meta.dirname, process.env.DEMO_DIR ?? 'demo', 'deploy.json'), 'utf8'),
 ) as { worker: string; database: { name: string; id: string }; origin: string };
 
+/** `daily` fills in the coming weeks of sessions, or resets a demo. `reminders` sends the ones that are due. */
+const crons = JSON.parse(readFileSync(path.resolve(import.meta.dirname, 'workers/crons.json'), 'utf8')) as {
+  daily: string;
+  reminders: string;
+};
+
 /** What each mode deploys: a club, or a public demo. Every other mode runs on this machine. */
 const deployments: Record<string, string> = { production: 'libreclub', 'demo-site': demo.worker };
 
@@ -53,8 +59,10 @@ export default defineConfig(({ mode = '' }) => ({
     observability: { enabled: true },
     // The demo answers only on its own hostname.
     ...(mode === 'demo-site' ? { workersDev: false, previewUrls: false } : {}),
-    // Keeps the coming weeks of sessions filled in.
-    triggers: [triggers.scheduled({ schedule: '17 9 * * *' })],
+    // The demo has nobody to remind.
+    triggers: (mode === 'demo-site' ? [crons.daily] : [crons.daily, crons.reminders]).map(schedule =>
+      triggers.scheduled({ schedule }),
+    ),
     env: {
       DB: bindings.d1(databases[mode] ?? { name: 'libreclub', id: '00000000-0000-4000-8000-000000000000' }),
       EMAIL: bindings.sendEmail({}),

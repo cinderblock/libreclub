@@ -22,6 +22,8 @@ function png(width: number, height: number) {
   return bytes;
 }
 
+const pictures = (side: number) => ({ logo: png(side, side), icon: png(side, side), appIcon: png(side, side) });
+
 const stored = async () => (await bucket.list()).objects.map(object => object.key).sort();
 
 describe('club settings', () => {
@@ -38,19 +40,19 @@ describe('club settings', () => {
   });
 
   it('keep the logo apart from the rest, and delete pictures no longer used', async () => {
-    await saveLogo(db, images, await loadClub(db, club), png(10, 10), png(10, 10));
+    await saveLogo(db, images, await loadClub(db, club), pictures(10));
     await saveSettings(db, settings);
     const first = await loadClub(db, club);
-    expect(await stored()).toEqual([first.icon, first.logo]);
+    expect(await stored()).toEqual([first.appIcon, first.icon, first.logo]);
 
-    await saveLogo(db, images, first, png(20, 20), png(20, 20));
+    await saveLogo(db, images, first, pictures(20));
     const second = await loadClub(db, club);
     expect(second).toMatchObject(settings);
     expect(second.logo).not.toBe(first.logo);
-    expect(await stored()).toEqual([second.icon, second.logo]);
+    expect(await stored()).toEqual([second.appIcon, second.icon, second.logo]);
 
     await removeLogo(db, images, second);
-    expect(await loadClub(db, club)).toMatchObject({ ...settings, logo: null, icon: null });
+    expect(await loadClub(db, club)).toMatchObject({ ...settings, logo: null, icon: null, appIcon: null });
     expect(await stored()).toEqual([]);
   });
 

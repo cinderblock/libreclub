@@ -1,9 +1,23 @@
-import { Alert, Anchor, Button, Card, Group, List, NumberInput, Stack, Text, Title } from '@mantine/core';
+import {
+  Alert,
+  Anchor,
+  Button,
+  Card,
+  Group,
+  List,
+  NumberInput,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+  Title,
+} from '@mantine/core';
 import { useState } from 'react';
 import { data, Form, Link, useNavigation } from 'react-router';
-import { setCapacity } from '../../server/booking';
+import { promotes, setCapacity } from '../../server/booking';
 import { appContext } from '../../server/context';
-import { tellCancelled, tellPromoted } from '../../server/notify';
+import { tellCancelled, tellFeedback, tellMoved } from '../../server/notify';
+import { FEEDBACK_DAYS, feedbackSchema, giveFeedback } from '../../server/reports';
 import { sessionTime, zoneName } from '../../server/time';
 import { isStaff, requireStaff, viewerContext } from '../../server/viewer';
 import { BookButton, BookingStatus, Places, useBooking } from '../booking';
@@ -29,13 +43,14 @@ export const meta: Route.MetaFunction = ({ loaderData, matches }) =>
 export async function loader({ context, params }: Route.LoaderArgs) {
   const { club, d1 } = context.get(appContext);
   const viewer = context.get(viewerContext);
+  const now = Date.now();
   const row = await d1
     .prepare(
       `SELECT s.id, s.title, u.name AS host, s.capacity, s.starts_at AS startsAt, s.ends_at AS endsAt, s.status,
-         s.host_id IS ?2 AS hosting
+         s.host_id IS ?2 AS hosting, s.minimum, s.cancel_reason AS cancelReason, ${promotes('s', '?3')} AS promotes
        FROM session s LEFT JOIN auth_user u ON u.id = s.host_id WHERE s.id = ?1`,
     )
-    .bind(params.id, viewer.id)
+    .bind(params.id, viewer.id, now)
     .first<{
       id: number;
       title: string;
@@ -45,6 +60,9 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       endsAt: number;
       status: 'scheduled' | 'cancelled';
       hosting: number;
+      minimum: number | null;
+      cancelReason: string | null;
+      promotes: number;
     }>();
   if (!row) throw data(null, { status: 404 });
 
@@ -68,16 +86,24 @@ export async function loader({ context, params }: Route.LoaderArgs) {
         return { key: place.key, name: staff || you || place.showOnLists ? place.name : null, you };
       });
   const booked = list('booked');
+  const mine = places.find(place => place.memberId === viewer.id)?.status ?? null;
   return {
     session: {
       ...row,
       ...sessionTime(new Date(row.startsAt), new Date(row.endsAt), club.timeZone),
       hosting: Boolean(row.hosting),
+      promotes: Boolean(row.promotes),
       booked: booked.length,
       waiting: places.filter(place => place.status === 'waitlisted').length,
-      mine: places.find(place => place.memberId === viewer.id)?.status ?? null,
+      mine,
     },
-    open: row.status === 'scheduled' && row.startsAt > Date.now(),
+    open: row.status === 'scheduled' && row.startsAt > now,
+    /** Whether the viewer was there, recently enough to say how it was. */
+    attended:
+      mine === 'booked' &&
+      row.status === 'scheduled' &&
+      row.startsAt <= now &&
+      row.endsAt > now - FEEDBACK_DAYS * 86_400_000,
     people: {
       booked: booked.filter(person => person.name !== null),
       hidden: booked.filter(person => person.name === null).length,
@@ -89,40 +115,57 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   };
 }
 
+const answer = (part: { problem?: string; saved?: { promoted: number; offered: number }; thanked?: boolean }) => part;
+
 export async function action({ context, params, request }: Route.ActionArgs) {
-  requireStaff(context);
   const app = context.get(appContext);
+  const viewer = context.get(viewerContext);
   const id = Number(params.id);
   const form = await request.formData();
   const now = new Date();
 
+  if (form.get('intent') === 'feedback') {
+    const parsed = feedbackSchema.safeParse(Object.fromEntries(form));
+    if (!parsed.success) return answer({ problem: parsed.error.issues[0]!.message });
+    if (!(await giveFeedback(app.d1, id, viewer.id, parsed.data.text, now)))
+      return answer({ problem: 'It’s too late to send feedback on this.' });
+    app.waitUntil(tellFeedback(app, id, viewer, parsed.data.text));
+    return answer({ thanked: true });
+  }
+
+  requireStaff(context);
+
   switch (form.get('intent')) {
     case 'capacity': {
       const capacity = Number(form.get('capacity'));
-      if (!Number.isInteger(capacity) || capacity < 1) return { problem: 'Enter at least 1 spot.', saved: undefined };
-      const { promoted } = await setCapacity(app.d1, id, capacity, now);
-      app.waitUntil(tellPromoted(app, id, promoted));
-      return { problem: undefined, saved: { promoted: promoted.length } };
+      if (!Number.isInteger(capacity) || capacity < 1) return answer({ problem: 'Enter at least 1 spot.' });
+      const moved = await setCapacity(app.d1, id, capacity, now);
+      app.waitUntil(tellMoved(app, id, moved));
+      return answer({ saved: { promoted: moved.promoted.length, offered: moved.offered.length } });
     }
     case 'cancel-session': {
+      const reason = String(form.get('reason') ?? '')
+        .trim()
+        .slice(0, 200);
       const [cancelled, affected] = await app.d1.batch<{ memberId: string }>([
         app.d1
-          .prepare(`UPDATE session SET status = 'cancelled' WHERE id = ?1 AND status = 'scheduled' AND starts_at > ?2`)
-          .bind(id, now.getTime()),
+          .prepare(
+            `UPDATE session SET status = 'cancelled', cancel_reason = ?3
+             WHERE id = ?1 AND status = 'scheduled' AND starts_at > ?2`,
+          )
+          .bind(id, now.getTime(), reason || null),
         app.d1
-          .prepare(`SELECT member_id AS memberId FROM booking WHERE session_id = ? AND status <> 'cancelled'`)
+          .prepare(
+            `SELECT member_id AS memberId FROM booking WHERE session_id = ?1 AND status <> 'cancelled'
+             UNION SELECT host_id FROM session WHERE id = ?1 AND host_id IS NOT NULL`,
+          )
           .bind(id),
       ]);
-      if (cancelled!.meta.changes === 0)
-        return { problem: 'It has already started or been cancelled.', saved: undefined };
-      app.waitUntil(
-        tellCancelled(
-          app,
-          id,
-          affected!.results.map(person => person.memberId),
-        ),
-      );
-      return { problem: undefined, saved: undefined };
+      if (cancelled!.meta.changes === 0) return answer({ problem: 'It has already started or been cancelled.' });
+      // Whoever cancelled it already knows.
+      const others = affected!.results.map(person => person.memberId).filter(person => person !== viewer.id);
+      app.waitUntil(tellCancelled(app, id, others));
+      return answer({});
     }
     default:
       throw data('Bad request', { status: 400 });
@@ -185,8 +228,35 @@ function Waitlist({ people, pending }: { people: Person[]; pending: boolean }) {
   );
 }
 
+/** After it's over, for people who were there. */
+function Feedback({ thanked }: { thanked: boolean }) {
+  const { words } = useClub();
+  const busy = useNavigation().state !== 'idle';
+  if (thanked) return <Alert role="status">Sent. Thank you!</Alert>;
+  return (
+    <Form method="post">
+      <Stack align="flex-start" gap="xs">
+        <Textarea
+          label="How was it?"
+          description={`Goes to the ${words.host.one} and the owners, with your name.`}
+          name="text"
+          required
+          withAsterisk={false}
+          maxLength={1000}
+          autosize
+          minRows={3}
+          w="100%"
+        />
+        <Button type="submit" name="intent" value="feedback" loading={busy}>
+          Send feedback
+        </Button>
+      </Stack>
+    </Form>
+  );
+}
+
 export default function Session({ loaderData, actionData }: Route.ComponentProps) {
-  const { session, open, staff, zone } = loaderData;
+  const { session, open, attended, staff, zone } = loaderData;
   const booking = useBooking(session);
   const people = peopleAfter(loaderData.people, session, booking.shown, loaderData.viewerName);
   const { words } = useClub();
@@ -209,16 +279,26 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
             </Text>
           )}
           {session.status === 'scheduled' && <Places session={booking.shown} />}
+          {staff && open && session.minimum && (
+            <Text size="sm" c="dimmed">
+              Needs {session.minimum} to run
+            </Text>
+          )}
           {session.status === 'scheduled' && <BookingStatus booking={booking} />}
         </div>
         {open && <BookButton booking={booking} />}
       </Group>
-      {session.status === 'cancelled' && <Alert color="red">This {words.session.one} is cancelled.</Alert>}
+      {session.status === 'cancelled' && (
+        <Alert color="red">
+          This {words.session.one} is cancelled.{session.cancelReason && ` Reason: ${session.cancelReason}`}
+        </Alert>
+      )}
       {actionData?.problem && (
         <Alert color="red" role="alert">
           {actionData.problem}
         </Alert>
       )}
+      {attended && <Feedback thanked={Boolean(actionData?.thanked)} />}
       <Booked people={people.booked} hidden={people.hidden} pending={booking.pending} />
       <Waitlist people={people.waitlisted} pending={booking.pending} />
       {staff && open && (
@@ -244,12 +324,14 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
                   Saved.
                   {actionData.saved.promoted > 0 &&
                     ` ${actionData.saved.promoted} ${actionData.saved.promoted === 1 ? 'person' : 'people'} moved off the waitlist.`}
+                  {actionData.saved.offered > 0 && ' Everyone waiting has been told there’s a spot.'}
                 </Text>
               )}
             </Form>
             {confirming ? (
               <Form method="post" onSubmit={() => setConfirming(false)}>
-                <Text mb="xs">Cancel this {words.session.one}? Everyone booked or waiting gets an email.</Text>
+                <Text mb="xs">Cancel this {words.session.one}? Everyone booked or waiting is told.</Text>
+                <TextInput label="Reason (optional)" name="reason" maxLength={200} mb="sm" />
                 <Group>
                   <Button type="submit" name="intent" value="cancel-session" color="red">
                     Yes, cancel it

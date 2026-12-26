@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import type { ClubSettings } from './config';
+import type { NoticeKind } from './notices';
 
 const now = sql`(unixepoch() * 1000)`;
 const timestamp = (name: string) => integer(name, { mode: 'timestamp_ms' });
@@ -106,6 +107,8 @@ export const member = sqliteTable('member', {
   role: text({ enum: roles }).notNull().default('member'),
   /** Whether other members see this person's name on a session's list. Staff always do. */
   showOnLists: integer('show_on_lists', { mode: 'boolean' }).notNull().default(false),
+  /** How long before a session to remind them. */
+  reminderMinutes: integer('reminder_minutes').notNull().default(60),
   createdAt: timestamp('created_at').notNull().default(now),
 });
 
@@ -119,6 +122,10 @@ export const clubSettings = sqliteTable(
     words: text({ mode: 'json' }).$type<ClubSettings['words']>().notNull(),
     logo: text(),
     icon: text(),
+    /** The logo on a solid square, for phones' home screens. */
+    appIcon: text('app_icon'),
+    /** This close to the start, a free spot goes to whoever takes it first, not the next on the waitlist. */
+    offerMinutes: integer('offer_minutes').notNull().default(60),
   },
   t => [check('club_settings_single', sql`${t.id} = 1`)],
 );
@@ -131,6 +138,8 @@ export const sessionTemplate = sqliteTable(
     title: text().notNull(),
     hostId: text('host_id').references(() => member.id, { onDelete: 'set null' }),
     capacity: integer().notNull(),
+    /** How many people it takes to run. The host is told when enough have booked. */
+    minimum: integer(),
     /** ISO weekdays, Monday = 1. */
     weekdays: text({ mode: 'json' }).$type<number[]>().notNull(),
     /** Wall-clock time at the club, HH:MM. */
@@ -152,6 +161,9 @@ export const session = sqliteTable(
     title: text().notNull(),
     hostId: text('host_id').references(() => member.id, { onDelete: 'set null' }),
     capacity: integer().notNull(),
+    minimum: integer(),
+    /** When the host was told that enough people had booked. */
+    minimumToldAt: timestamp('minimum_told_at'),
     /** Club-local date, YYYY-MM-DD. */
     localDate: text('local_date').notNull(),
     startsAt: timestamp('starts_at').notNull(),
@@ -159,6 +171,8 @@ export const session = sqliteTable(
     status: text({ enum: ['scheduled', 'cancelled'] })
       .notNull()
       .default('scheduled'),
+    /** Why it was cancelled, in the words of whoever did it. */
+    cancelReason: text('cancel_reason'),
   },
   t => [
     uniqueIndex('session_template_date_idx').on(t.templateId, t.localDate),
@@ -181,6 +195,7 @@ export const booking = sqliteTable(
     status: text({ enum: ['booked', 'waitlisted', 'cancelled'] }).notNull(),
     createdAt: timestamp('created_at').notNull(),
     promotedAt: timestamp('promoted_at'),
+    remindedAt: timestamp('reminded_at'),
     cancelledAt: timestamp('cancelled_at'),
   },
   t => [
@@ -189,5 +204,70 @@ export const booking = sqliteTable(
       .where(sql`status <> 'cancelled'`),
     index('booking_session_status_idx').on(t.sessionId, t.status),
     index('booking_member_idx').on(t.memberId),
+  ],
+);
+
+/** A member's choice about one kind of notice. Without a row, the kind's defaults apply. */
+export const noticeChoice = sqliteTable(
+  'notice_choice',
+  {
+    memberId: text('member_id')
+      .notNull()
+      .references(() => member.id, { onDelete: 'cascade' }),
+    kind: text().$type<NoticeKind>().notNull(),
+    push: integer({ mode: 'boolean' }).notNull(),
+    email: integer({ mode: 'boolean' }).notNull(),
+  },
+  t => [primaryKey({ columns: [t.memberId, t.kind] })],
+);
+
+/** A phone or browser that shows notifications. Signing out there removes it. */
+export const pushDevice = sqliteTable(
+  'push_device',
+  {
+    endpoint: text().primaryKey(),
+    p256dh: text().notNull(),
+    auth: text().notNull(),
+    authSessionId: text('auth_session_id')
+      .notNull()
+      .references(() => authSession.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').notNull().default(now),
+  },
+  t => [index('push_device_session_idx').on(t.authSessionId)],
+);
+
+/** Proves to the push services that notifications come from this club. A single row, made when first needed. */
+export const pushKeys = sqliteTable(
+  'push_keys',
+  {
+    id: integer().primaryKey(),
+    publicKey: text('public_key').notNull(),
+    privateKey: text('private_key').notNull(),
+  },
+  t => [check('push_keys_single', sql`${t.id} = 1`)],
+);
+
+export const reportTopics = ['broken', 'supplies', 'cleaning', 'other'] as const;
+export type ReportTopic = (typeof reportTopics)[number];
+
+/** Something a member told the club: feedback on a session, or a problem at the club. */
+export const report = sqliteTable(
+  'report',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    memberId: text('member_id')
+      .notNull()
+      .references(() => member.id, { onDelete: 'cascade' }),
+    /** The session it's feedback on. Without one, it's a problem. */
+    sessionId: integer('session_id').references(() => session.id, { onDelete: 'cascade' }),
+    topic: text({ enum: reportTopics }),
+    text: text().notNull(),
+    createdAt: timestamp('created_at').notNull(),
+    doneAt: timestamp('done_at'),
+  },
+  t => [
+    index('report_created_idx').on(t.createdAt),
+    index('report_session_idx').on(t.sessionId),
+    check('report_about', sql`(${t.sessionId} IS NULL) <> (${t.topic} IS NULL)`),
   ],
 );

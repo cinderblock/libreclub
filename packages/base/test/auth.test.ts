@@ -16,7 +16,7 @@ function setup() {
   const auth = createAuth({
     d1: env.DB,
     db: drizzle(env.DB, { schema }),
-    club: { ...newClub, name: 'Test Club', timeZone: 'UTC', demo: false, logo: null, icon: null },
+    club: { ...newClub, name: 'Test Club', timeZone: 'UTC', demo: false, logo: null, icon: null, appIcon: null },
     email: { send: async email => void sent.push(email) },
     origin,
     passkeyDomain: 'club.test',

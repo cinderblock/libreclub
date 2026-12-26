@@ -37,6 +37,7 @@ export async function loader({ context }: Route.LoaderArgs) {
         id: row.id,
         title: row.title,
         capacity: row.capacity,
+        minimum: row.minimum,
         days: row.weekdays.map(day => DAYS[day - 1]).join(', '),
         time: Temporal.PlainTime.from(row.startTime).toLocaleString('en-US', { hour: 'numeric', minute: '2-digit' }),
         durationMinutes: row.durationMinutes,
@@ -49,18 +50,27 @@ export async function loader({ context }: Route.LoaderArgs) {
   };
 }
 
-const series = z.object({
-  title: z.string().trim().min(1, 'Enter a name.').max(80),
-  hostId: z.string().transform(id => id || null),
-  weekdays: z.array(z.coerce.number().int().min(1).max(7)).min(1, 'Pick at least one day.'),
-  startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a start time.'),
-  durationMinutes: z.coerce.number().int().min(5, 'Enter a length of 5 minutes or more.').max(1440),
-  capacity: z.coerce.number().int().min(1, 'Enter at least 1 spot.'),
-  startsOn: z.iso.date('Enter a start date.'),
-});
+const series = z
+  .object({
+    title: z.string().trim().min(1, 'Enter a name.').max(80),
+    hostId: z.string().transform(id => id || null),
+    weekdays: z.array(z.coerce.number().int().min(1).max(7)).min(1, 'Pick at least one day.'),
+    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a start time.'),
+    durationMinutes: z.coerce.number().int().min(5, 'Enter a length of 5 minutes or more.').max(1440),
+    capacity: z.coerce.number().int().min(1, 'Enter at least 1 spot.'),
+    minimum: z
+      .literal('')
+      .transform(() => null)
+      .or(z.coerce.number().int().min(1, 'Enter at least 1 person.')),
+    startsOn: z.iso.date('Enter a start date.'),
+  })
+  .refine(
+    ({ minimum, capacity }) => minimum === null || minimum <= capacity,
+    'It can’t need more people than it has spots.',
+  );
 
 export async function action({ context, request }: Route.ActionArgs) {
-  requireStaff(context);
+  const viewer = requireStaff(context);
   const app = context.get(appContext);
   const now = new Date();
   const form = await request.formData();
@@ -83,7 +93,13 @@ export async function action({ context, request }: Route.ActionArgs) {
       const [row] = await app.db.select().from(sessionTemplate).where(eq(sessionTemplate.id, id));
       if (!row) throw data(null, { status: 404 });
       const affected = await endSeries(app.d1, id, clubToday(app.club.timeZone, now), now);
-      app.waitUntil(tellSeriesEnded(app, row.title, affected));
+      app.waitUntil(
+        tellSeriesEnded(
+          app,
+          row.title,
+          affected.filter(person => person !== viewer.id),
+        ),
+      );
       return { problem: undefined, added: undefined };
     }
     default:
@@ -111,6 +127,7 @@ export default function ManageSeries({ loaderData, actionData }: Route.Component
               </Text>
               <Text size="sm" c="dimmed">
                 {row.capacity} {row.capacity === 1 ? 'spot' : 'spots'}
+                {row.minimum && `, needs ${row.minimum}`}
                 {row.host && ` · ${unbroken(row.host)}`}
                 {row.startsOn && ` · Starts ${row.startsOn}`}
               </Text>
@@ -131,7 +148,7 @@ export default function ManageSeries({ loaderData, actionData }: Route.Component
             <Form method="post" onSubmit={() => setEnding(undefined)}>
               <input type="hidden" name="id" value={row.id} />
               <Text size="sm" my="xs">
-                This cancels every upcoming {words.session.one} and emails everyone booked or waiting.
+                This cancels every upcoming {words.session.one} and tells everyone booked or waiting.
               </Text>
               <Group>
                 <Button type="submit" name="intent" value="end" color="red">
@@ -183,6 +200,13 @@ export default function ManageSeries({ loaderData, actionData }: Route.Component
             />
             <NumberInput label="Spots" name="capacity" min={1} allowDecimal={false} required w={110} />
           </Group>
+          <NumberInput
+            label="Fewest people it needs"
+            description={`Optional. The ${words.host.one} is told once enough have booked.`}
+            name="minimum"
+            min={1}
+            allowDecimal={false}
+          />
           <TextInput label="First day" name="startsOn" type="date" min={today} defaultValue={today} required />
           <Input.Wrapper
             label={capitalize(words.host.one)}

@@ -6,6 +6,7 @@ import {
   Divider,
   FileButton,
   Group,
+  NumberInput,
   SimpleGrid,
   Stack,
   Text,
@@ -29,7 +30,7 @@ export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Clu
 
 export function loader({ context }: Route.LoaderArgs) {
   requireOwner(context);
-  return null;
+  return { offerMinutes: context.get(appContext).club.offerMinutes };
 }
 
 const refuse = (problem: string) => data({ problem, saved: undefined }, { status: 400 });
@@ -50,15 +51,16 @@ export async function action({ context, request }: Route.ActionArgs) {
           session: { one: form.get('session'), many: form.get('sessions') },
           host: { one: form.get('host'), many: form.get('hosts') },
         },
+        offerMinutes: form.get('offerMinutes'),
       });
       if (!parsed.success) return refuse(parsed.error.issues[0]!.message);
       await saveSettings(db, parsed.data);
       return done('Saved');
     }
     case 'logo': {
-      const [logo, icon] = await Promise.all([readPng(form.get('logo')), readPng(form.get('icon'))]);
-      if (!logo || !icon) return refuse('That picture can’t be used. Try a different one.');
-      await saveLogo(db, images, club, logo, icon);
+      const [logo, icon, appIcon] = await Promise.all(['logo', 'icon', 'appIcon'].map(key => readPng(form.get(key))));
+      if (!logo || !icon || !appIcon) return refuse('That picture can’t be used. Try a different one.');
+      await saveLogo(db, images, club, { logo, icon, appIcon });
       return done('Logo saved');
     }
     case 'remove-logo':
@@ -166,6 +168,7 @@ function LogoSection() {
     form.set('intent', 'logo');
     form.set('logo', pictures.logo, 'logo.png');
     form.set('icon', pictures.icon, 'icon.png');
+    form.set('appIcon', pictures.appIcon, 'app-icon.png');
     await fetcher.submit(form, { method: 'post', encType: 'multipart/form-data' });
   }
 
@@ -173,7 +176,8 @@ function LogoSection() {
     <Stack>
       <Title order={2}>Logo</Title>
       <Text size="sm">
-        Replaces the club’s name at the top of each page and becomes the browser tab icon. Saves right away.
+        Replaces the club’s name at the top of each page, and becomes the icon in browser tabs and on phones. Saves
+        right away.
       </Text>
       {logo && <Logo src={imageUrl(logo)} name={name} height={96} />}
       {unreadable ? (
@@ -210,8 +214,9 @@ function LogoSection() {
   );
 }
 
-export default function ManageClub() {
+export default function ManageClub({ loaderData }: Route.ComponentProps) {
   const { name, color, words, demo } = useClub();
+  const { offerMinutes } = loaderData;
   const fetcher = useFetcher<typeof action>();
   const [picked, setPicked] = useState(color);
   // Half-typed colors keep the last preview.
@@ -261,6 +266,21 @@ export default function ManageClub() {
             <TextInput label="One host" name="host" defaultValue={words.host.one} {...word} />
             <TextInput label="Several hosts" name="hosts" defaultValue={words.host.many} {...word} />
           </SimpleGrid>
+          <Title order={2} mt="sm">
+            Waitlist
+          </Title>
+          <NumberInput
+            label="Minutes before the start to stop filling spots automatically"
+            description={`Until then, a free spot goes to the next person waiting. After that, everyone waiting is told, and the first to take it gets it.`}
+            name="offerMinutes"
+            defaultValue={offerMinutes}
+            min={0}
+            max={1440}
+            allowDecimal={false}
+            required
+            withAsterisk={false}
+            readOnly={demo}
+          />
           <Problem fetcher={fetcher} />
           <Group>
             <Button type="submit" name="intent" value="settings" loading={fetcher.state !== 'idle'} disabled={demo}>

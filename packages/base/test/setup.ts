@@ -8,6 +8,10 @@ beforeEach(async () => {
   // Children before parents, so foreign keys hold.
   const tables = [
     'club_settings',
+    'push_keys',
+    'push_device',
+    'notice_choice',
+    'report',
     'booking',
     'session',
     'session_template',

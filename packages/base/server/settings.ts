@@ -5,17 +5,18 @@ import type { ImageStore } from './images';
 import * as schema from './schema';
 
 type Db = DrizzleD1Database<typeof schema>;
-type Pictures = Pick<Club, 'logo' | 'icon'>;
+type Pictures = Pick<Club, 'logo' | 'icon' | 'appIcon'>;
 
 export async function loadClub(db: Db, { timeZone, demo }: Pick<Deployment, 'timeZone' | 'demo'>): Promise<Club> {
   // Fixed, because everyone would see a visitor's change, even on the sign-in page.
   if (demo) {
-    const { club, logo = null, icon = null } = demoSite;
-    return { ...club, timeZone, demo, logo, icon };
+    const { club, logo = null, icon = null, appIcon = null } = demoSite;
+    return { ...club, offerMinutes: newClub.offerMinutes, timeZone, demo, logo, icon, appIcon };
   }
   const [row] = await db.select().from(schema.clubSettings);
-  const { name, color, words, logo, icon } = row ?? { ...newClub, logo: null, icon: null };
-  return { name, color, words, logo, icon, timeZone, demo };
+  const pictures = { logo: null, icon: null, appIcon: null };
+  const { name, color, words, offerMinutes, logo, icon, appIcon } = row ?? { ...newClub, ...pictures };
+  return { name, color, words, offerMinutes, logo, icon, appIcon, timeZone, demo };
 }
 
 async function save(db: Db, change: Partial<ClubSettings & Pictures>) {
@@ -27,18 +28,23 @@ async function save(db: Db, change: Partial<ClubSettings & Pictures>) {
 
 export const saveSettings = (db: Db, settings: ClubSettings) => save(db, settings);
 
-const stored = ({ logo, icon }: Pictures) => [logo, icon].filter(key => key !== null);
+const stored = ({ logo, icon, appIcon }: Pictures) => [logo, icon, appIcon].filter(key => key !== null);
 
 /** Every logo gets new names, so browsers can keep a picture forever. */
-export async function saveLogo(db: Db, images: ImageStore, old: Pictures, logo: Uint8Array, icon: Uint8Array) {
+export async function saveLogo(
+  db: Db,
+  images: ImageStore,
+  old: Pictures,
+  { logo, icon, appIcon }: Record<keyof Pictures, Uint8Array>,
+) {
   const id = crypto.randomUUID();
-  const keys = { logo: `logo-${id}.png`, icon: `icon-${id}.png` };
-  await Promise.all([images.put(keys.logo, logo), images.put(keys.icon, icon)]);
+  const keys = { logo: `logo-${id}.png`, icon: `icon-${id}.png`, appIcon: `app-icon-${id}.png` };
+  await Promise.all([images.put(keys.logo, logo), images.put(keys.icon, icon), images.put(keys.appIcon, appIcon)]);
   await save(db, keys);
   await images.delete(stored(old));
 }
 
 export async function removeLogo(db: Db, images: ImageStore, old: Pictures) {
-  await save(db, { logo: null, icon: null });
+  await save(db, { logo: null, icon: null, appIcon: null });
   await images.delete(stored(old));
 }

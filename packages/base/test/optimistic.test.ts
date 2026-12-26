@@ -23,6 +23,7 @@ async function spots(id: number, viewer: string): Promise<Spots> {
     booked: count('booked'),
     waiting: count('waitlisted'),
     mine: (places[viewer] as Spots['mine']) ?? null,
+    promotes: true,
   };
 }
 
@@ -54,11 +55,11 @@ describe('guessing what the server will do', () => {
 });
 
 describe('the lists of people', () => {
-  const full: Spots = { capacity: 2, booked: 2, waiting: 2, mine: 'booked' };
+  const full: Spots = { capacity: 2, booked: 2, waiting: 2, mine: 'booked', promotes: true };
 
   it('adds the viewer at the end of the list they join', () => {
     const people: People = { booked: [person(1)], hidden: 1, waitlisted: [] };
-    const before: Spots = { capacity: 2, booked: 2, waiting: 0, mine: null };
+    const before: Spots = { capacity: 2, booked: 2, waiting: 0, mine: null, promotes: true };
     const after = peopleAfter(people, before, afterBooking(before), 'Me');
     expect(after.booked).toEqual(people.booked);
     expect(after.waitlisted).toEqual([{ key: Infinity, name: 'Me', you: true }]);

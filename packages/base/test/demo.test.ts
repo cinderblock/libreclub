@@ -14,6 +14,8 @@ const club = (demo: boolean): Club => ({
   demo,
   logo: null,
   icon: null,
+  appIcon: null,
+  offerMinutes: 60,
 });
 
 const auth = (demo: boolean) =>

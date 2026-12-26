@@ -4,24 +4,47 @@ import { useState } from 'react';
 import { data, Form, Link, useNavigation, useRevalidator } from 'react-router';
 import { z } from 'zod';
 import { appContext } from '../../server/context';
-import { authPasskey, authUser, member } from '../../server/schema';
+import { noticeKinds, reminderTimes, type NoticeKind } from '../../server/notices';
+import { FEEDBACK_DAYS } from '../../server/reports';
+import { authPasskey, authUser, member, noticeChoice } from '../../server/schema';
 import { sessionTime } from '../../server/time';
-import { viewerContext } from '../../server/viewer';
+import { isStaff, viewerContext, type Viewer } from '../../server/viewer';
 import { authClient } from '../auth-client';
+import { forgetDevice } from '../device';
+import { Notifications } from '../notifications';
 import { pageTitle, useClub } from '../root';
 import { capitalize, unbroken } from '../words';
 import type { Route } from './+types/me';
 
 export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Me');
 
+/** The kinds of notice this person can get. */
+const kindsFor = (viewer: Viewer) =>
+  (Object.keys(noticeKinds) as NoticeKind[]).filter(kind => {
+    const audience = noticeKinds[kind].for;
+    return audience === 'member' || (audience === 'staff' ? isStaff(viewer) : viewer.role === 'owner');
+  });
+
 export async function loader({ context }: Route.LoaderArgs) {
-  const { club, d1, db } = context.get(appContext);
+  const { club, d1, db, push } = context.get(appContext);
   const viewer = context.get(viewerContext);
   const passkeys = await db
     .select({ id: authPasskey.id, name: authPasskey.name, createdAt: authPasskey.createdAt })
     .from(authPasskey)
     .where(eq(authPasskey.userId, viewer.id))
     .orderBy(desc(authPasskey.createdAt));
+  const now = Date.now();
+  const chosen = await db.select().from(noticeChoice).where(eq(noticeChoice.memberId, viewer.id));
+  const { results: past } = await d1
+    .prepare(
+      `SELECT s.id, s.title, s.starts_at AS startsAt, s.ends_at AS endsAt FROM booking b JOIN session s ON s.id = b.session_id
+       WHERE b.member_id = ?1 AND b.status = 'booked' AND s.status = 'scheduled'
+         AND s.ends_at <= ?2 AND s.ends_at > ?2 - ?3 * 86400000
+         AND NOT EXISTS (SELECT 1 FROM report r WHERE r.session_id = s.id AND r.member_id = ?1)
+       ORDER BY s.starts_at DESC LIMIT 3`,
+    )
+    .bind(viewer.id, now, FEEDBACK_DAYS)
+    .all<{ id: number; title: string; startsAt: number; endsAt: number }>();
   const { results } = await d1
     .prepare(
       `SELECT s.id, s.title, s.starts_at AS startsAt, s.ends_at AS endsAt, b.status
@@ -29,11 +52,22 @@ export async function loader({ context }: Route.LoaderArgs) {
        WHERE b.member_id = ? AND b.status <> 'cancelled' AND s.status = 'scheduled' AND s.ends_at > ?
        ORDER BY s.starts_at`,
     )
-    .bind(viewer.id, Date.now())
+    .bind(viewer.id, now)
     .all<{ id: number; title: string; startsAt: number; endsAt: number; status: string }>();
   const added = new Intl.DateTimeFormat('en-US', { timeZone: club.timeZone, dateStyle: 'medium' });
+  const { name, email, showOnLists, reminderMinutes } = viewer;
   return {
-    viewer,
+    viewer: { name, email, showOnLists, reminderMinutes },
+    pushKey: (await push?.publicKey()) ?? null,
+    choices: kindsFor(viewer).map(kind => {
+      const { push = true, email = noticeKinds[kind].email } = chosen.find(row => row.kind === kind) ?? {};
+      return { kind, push, email };
+    }),
+    past: past.map(({ id, title, startsAt, endsAt }) => ({
+      id,
+      title,
+      ...sessionTime(new Date(startsAt), new Date(endsAt), club.timeZone),
+    })),
     passkeys: passkeys.map(({ id, name, createdAt }) => ({
       id,
       name: name || 'Passkey',
@@ -50,8 +84,28 @@ const profile = z.object({ name: z.string().trim().min(1).max(80), showOnLists: 
 
 export async function action({ context, request }: Route.ActionArgs) {
   const { db } = context.get(appContext);
-  const { id } = context.get(viewerContext);
-  const parsed = profile.safeParse(Object.fromEntries(await request.formData()));
+  const viewer = context.get(viewerContext);
+  const { id } = viewer;
+  const form = await request.formData();
+
+  if (form.get('intent') === 'notice') {
+    const kind = kindsFor(viewer).find(each => each === form.get('kind'));
+    if (!kind) throw data('Bad request', { status: 400 });
+    const choice = { push: form.has('push'), email: form.has('email') };
+    await db
+      .insert(noticeChoice)
+      .values({ memberId: id, kind, ...choice })
+      .onConflictDoUpdate({ target: [noticeChoice.memberId, noticeChoice.kind], set: choice });
+    return { saved: true, problem: undefined };
+  }
+  if (form.get('intent') === 'reminder') {
+    const minutes = reminderTimes.find(time => String(time) === form.get('minutes'));
+    if (!minutes) throw data('Bad request', { status: 400 });
+    await db.update(member).set({ reminderMinutes: minutes }).where(eq(member.id, id));
+    return { saved: true, problem: undefined };
+  }
+
+  const parsed = profile.safeParse(Object.fromEntries(form));
   if (!parsed.success) return data({ saved: false, problem: 'Enter your name.' }, { status: 400 });
   const { name, showOnLists } = parsed.data;
   await db.batch([
@@ -138,7 +192,7 @@ function Passkeys({ passkeys }: { passkeys: Route.ComponentProps['loaderData']['
 }
 
 export default function Me({ loaderData, actionData }: Route.ComponentProps) {
-  const { viewer, passkeys, upcoming } = loaderData;
+  const { viewer, passkeys, upcoming, past, choices, pushKey } = loaderData;
   const { words, demo } = useClub();
   const busy = useNavigation().state !== 'idle';
   return (
@@ -161,6 +215,22 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
           </Card>
         ))}
       </Stack>
+      {past.length > 0 && (
+        <Stack component="section" gap="xs">
+          <Title order={2} size="h4">
+            How was it?
+          </Title>
+          {past.map(row => (
+            <Text key={row.id}>
+              <Anchor component={Link} to={`/sessions/${row.id}`}>
+                Give feedback on {row.title}
+              </Anchor>
+              , {row.day}
+            </Text>
+          ))}
+        </Stack>
+      )}
+      <Notifications choices={choices} reminderMinutes={viewer.reminderMinutes} pushKey={pushKey} />
       {!demo && <Passkeys passkeys={passkeys} />}
       <Form method="post">
         <Stack align="flex-start">
@@ -187,12 +257,17 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
           </Group>
         </Stack>
       </Form>
+      <Anchor component={Link} to="/report">
+        Report a problem
+      </Anchor>
       {/* The demo's banner has a link to switch roles instead. */}
       {!demo && (
         <div>
           <Button
             variant="default"
             onClick={async () => {
+              // First, while the server still knows who this is. Failing to reach it mustn't keep anyone signed in.
+              await forgetDevice().catch((error: unknown) => console.error(error));
               await authClient.signOut();
               window.location.assign('/sign-in');
             }}

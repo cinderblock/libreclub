@@ -48,6 +48,9 @@ const others = [
 
 /** Children before parents, so foreign keys hold. */
 const tables = [
+  'report',
+  'notice_choice',
+  'push_device',
   'booking',
   'session',
   'session_template',
@@ -58,6 +61,15 @@ const tables = [
   'auth_verification',
   'auth_rate_limit',
   'auth_user',
+];
+
+/** Days before today with sessions too, so there's something to give feedback on. */
+const PAST_DAYS = 2;
+
+const problems = [
+  { from: 3, topic: 'broken', text: 'The faucet in the bathroom keeps dripping.', hoursAgo: 5, fixed: false },
+  { from: 8, topic: 'supplies', text: 'We’re out of paper towels by the front door.', hoursAgo: 26, fixed: false },
+  { from: 14, topic: 'cleaning', text: 'The straps in the back could use a wash.', hoursAgo: 70, fixed: true },
 ];
 
 const seeded = (db: D1Database) => db.prepare(`SELECT 1 FROM auth_user WHERE id = ?`).bind(visitors.owner.id).first();
@@ -74,12 +86,14 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
   ].map(person => ({ ...person, email: `${person.name.toLowerCase().replace(' ', '.')}@demo.invalid` }));
 
   const today = clubToday(club.timeZone, now);
+  const from = Temporal.PlainDate.from(today).subtract({ days: PAST_DAYS }).toString();
   const until = Temporal.PlainDate.from(today).add({ days: DAYS_AHEAD }).toString();
   const sessions = demo.series
     .flatMap((series, i) =>
-      occurrences({ ...series, id: i + 1, startsOn: today, endsOn: null }, club.timeZone, today, until)
-        .filter(({ startsAt }) => startsAt > now.getTime())
-        .map(times => ({ ...times, templateId: i + 1 })),
+      occurrences({ ...series, id: i + 1, startsOn: from, endsOn: null }, club.timeZone, from, until).map(times => ({
+        ...times,
+        templateId: i + 1,
+      })),
     )
     .map((session, i) => ({ ...session, id: i + 1 }));
 
@@ -100,16 +114,16 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
       .bind(JSON.stringify(people)),
     db
       .prepare(
-        `INSERT INTO session_template (id, title, host_id, capacity, weekdays, start_time, duration_minutes, starts_on)
-         SELECT key + 1, value ->> 'title', ?2, value ->> 'capacity', value ->> 'weekdays', value ->> 'startTime',
+        `INSERT INTO session_template (id, title, host_id, capacity, minimum, weekdays, start_time, duration_minutes, starts_on)
+         SELECT key + 1, value ->> 'title', ?2, value ->> 'capacity', value ->> 'minimum', value ->> 'weekdays', value ->> 'startTime',
            value ->> 'durationMinutes', ?3
          FROM json_each(?1)`,
       )
-      .bind(JSON.stringify(demo.series), visitors.staff.id, today),
+      .bind(JSON.stringify(demo.series), visitors.staff.id, from),
     db
       .prepare(
-        `INSERT INTO session (id, template_id, title, host_id, capacity, local_date, starts_at, ends_at)
-         SELECT r.value ->> 'id', t.id, t.title, t.host_id, t.capacity, r.value ->> 'localDate',
+        `INSERT INTO session (id, template_id, title, host_id, capacity, minimum, local_date, starts_at, ends_at)
+         SELECT r.value ->> 'id', t.id, t.title, t.host_id, t.capacity, t.minimum, r.value ->> 'localDate',
            r.value ->> 'startsAt', r.value ->> 'endsAt'
          FROM json_each(?) r JOIN session_template t ON t.id = r.value ->> 'templateId'`,
       )
@@ -127,6 +141,31 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
        WHERE place <= crowd ORDER BY sessionId, place`,
       )
       .bind(now.getTime()),
+    // The member went to one that had room, and hasn't said yet how it was.
+    db
+      .prepare(
+        `INSERT INTO booking (session_id, member_id, status, created_at)
+         SELECT s.id, ?2, 'booked', ?1 FROM session s
+         WHERE s.ends_at < ?1 AND (SELECT count(*) FROM booking WHERE session_id = s.id) < s.capacity
+         ORDER BY s.starts_at DESC LIMIT 1`,
+      )
+      .bind(now.getTime(), visitors.member.id),
+    db
+      .prepare(
+        `INSERT INTO report (member_id, topic, text, created_at, done_at)
+         SELECT 'demo-' || (value ->> 'from'), value ->> 'topic', value ->> 'text',
+           ?2 - (value ->> 'hoursAgo') * 3600000, iif(value ->> 'fixed', ?2 - 3600000, NULL)
+         FROM json_each(?1) ORDER BY key DESC`,
+      )
+      .bind(JSON.stringify(problems), now.getTime()),
+    db
+      .prepare(
+        `INSERT INTO report (member_id, session_id, text, created_at)
+         SELECT b.member_id, b.session_id, 'Great pace today. Could we start a few minutes earlier next time?', ?1
+         FROM booking b JOIN session s ON s.id = b.session_id
+         WHERE s.ends_at < ?1 AND b.status = 'booked' AND b.member_id <> ?2 ORDER BY s.starts_at DESC, b.id LIMIT 1`,
+      )
+      .bind(now.getTime(), visitors.member.id),
   ]);
 }
 

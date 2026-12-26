@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 
+/** Sessions are three hours away unless a test says otherwise, so waitlists still move by themselves. */
 export const NOW = new Date('2026-06-01T12:00:00Z');
 
 export async function addMembers(...ids: string[]) {
@@ -11,7 +12,7 @@ export async function addMembers(...ids: string[]) {
   );
 }
 
-export async function addSession(capacity: number, startsAt = new Date(NOW.getTime() + 3_600_000), host?: string) {
+export async function addSession(capacity: number, startsAt = new Date(NOW.getTime() + 3 * 3_600_000), host?: string) {
   const row = await env.DB.prepare(
     `INSERT INTO session (title, capacity, local_date, starts_at, ends_at, host_id)
      VALUES ('Test', ?1, '2026-06-01', ?2, ?2 + 3600000, ?3) RETURNING id`,

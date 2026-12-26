@@ -29,11 +29,19 @@ export interface Website {
 
 /** Everything that makes one demo different from another. See `demo/index.ts`. */
 export interface Demo {
-  club: ClubSettings;
+  club: Omit<ClubSettings, 'offerMinutes'>;
   /** Addresses of pictures, from importing them. */
   logo?: string;
   icon?: string;
-  series: { title: string; weekdays: number[]; startTime: string; durationMinutes: number; capacity: number }[];
+  appIcon?: string;
+  series: {
+    title: string;
+    weekdays: number[];
+    startTime: string;
+    durationMinutes: number;
+    capacity: number;
+    minimum?: number;
+  }[];
   /** Without one, `/` goes to the schedule. */
   website?: Website;
   /** Marks a demo as not the club's own site: every page says so, and search engines are kept out. */

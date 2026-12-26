@@ -19,7 +19,7 @@ describe('booking', () => {
     await addMembers('a', 'b', 'c');
     const id = await addSession(1);
     for (const p of ['a', 'b', 'c']) await book(db, id, p, NOW);
-    expect(await cancelBooking(db, id, 'a', NOW)).toEqual({ cancelled: true, promoted: ['b'] });
+    expect(await cancelBooking(db, id, 'a', NOW)).toEqual({ cancelled: true, promoted: ['b'], offered: [] });
     expect(await statuses(id)).toEqual({ b: 'booked', c: 'waitlisted' });
   });
 
@@ -27,7 +27,7 @@ describe('booking', () => {
     await addMembers('a', 'b', 'c');
     const id = await addSession(1);
     for (const p of ['a', 'b', 'c']) await book(db, id, p, NOW);
-    expect(await cancelBooking(db, id, 'b', NOW)).toEqual({ cancelled: true, promoted: [] });
+    expect(await cancelBooking(db, id, 'b', NOW)).toEqual({ cancelled: true, promoted: [], offered: [] });
     expect(await statuses(id)).toEqual({ a: 'booked', c: 'waitlisted' });
   });
 
