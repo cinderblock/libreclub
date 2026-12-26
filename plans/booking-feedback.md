@@ -20,7 +20,7 @@ Cameron's three requests (2026-12-25): coaches can't join a class they're teachi
 
 - [x] Server rule, page changes, and tests
 - [x] Gemini 4 Neon review of the text and visuals. Not taken: animating only the lists and not the header above them, because the lists would then jump whenever a badge appears.
-- [ ] Checks pass, pushed, deploy confirmed, and tried on the demo
+- [x] Checks pass, pushed, deploy confirmed, and tried on the demo (2026-12-25)
 
 ## Findings
 
