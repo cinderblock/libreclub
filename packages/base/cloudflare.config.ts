@@ -4,6 +4,15 @@ import * as entrypoint from './workers/app.ts' with { type: 'cf-worker' };
 /** What each mode deploys: a club, or the project's public demo. Every other mode runs on this machine. */
 const deployments: Record<string, string> = { production: 'libreclub', 'demo-site': 'libreclub-demo' };
 
+/**
+ * A club's deploy finds or creates its database by name. The demo's already exists, and package.json's
+ * `deploy:demo-site` migrates it by the same ID. Every other mode's ID only names a file on this machine.
+ */
+const databases: Record<string, { name: string; id?: string }> = {
+  production: { name: 'libreclub' },
+  'demo-site': { name: 'libreclub-demo', id: 'aba1e543-87be-4fcd-b7a4-47ceaaf7c56e' },
+};
+
 /** Each club sets these outside the repo. See .dev.vars.example. */
 const clubSettings = {
   OWNER_EMAIL: bindings.secret(),
@@ -40,12 +49,7 @@ export default defineConfig(({ mode = '' }) => ({
     // Keeps the coming weeks of sessions filled in.
     triggers: [triggers.scheduled({ schedule: '17 9 * * *' })],
     env: {
-      // The local ID only names a file on this machine. A deploy finds or creates its own database.
-      DB: bindings.d1(
-        deployments[mode]
-          ? { name: deployments[mode] }
-          : { name: 'libreclub', id: '00000000-0000-4000-8000-000000000000' },
-      ),
+      DB: bindings.d1(databases[mode] ?? { name: 'libreclub', id: '00000000-0000-4000-8000-000000000000' }),
       EMAIL: bindings.sendEmail({}),
       // Only demo mode uses this, because anyone can change things there. Counted per visitor.
       DEMO_WRITES: bindings.rateLimit({ namespace: '5290', simple: { limit: 30, period: 60 } }),

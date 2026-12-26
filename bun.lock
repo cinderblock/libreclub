@@ -39,14 +39,6 @@
         "vitest": "^5.1.2",
       },
     },
-    "packages/home": {
-      "name": "@libreclub/home",
-      "devDependencies": {
-        "@cloudflare/vite-plugin": "^2.2.2",
-        "cf": "^1.3.0",
-        "vite": "^8.4.5",
-      },
-    },
   },
   "packages": {
     "@babel/code-frame": ["@babel/code-frame@7.29.20", "", { "dependencies": { "@babel/helper-validator-identifier": "^7.29.20", "js-tokens": "^4.0.0", "picocolors": "^1.1.1" } }, "sha512-ftjFDL2cqMzvvK/x59SijatQjZM4E3T3bPdE7SyLerjEKvoVwQ6KZHGNqadPM75GWCIWNf6oH5HhF+0zP1bVIA=="],
@@ -266,8 +258,6 @@
     "@levischuck/tiny-cbor": ["@levischuck/tiny-cbor@0.2.13", "", {}, "sha512-cGi6gJbe8/gC11KLNeBSUlq6jyuPTO4xQWka+8xn3m3JROdW062nu/x156z/7N4TnhMMBKSNOOpNw7++prLr5Q=="],
 
     "@libreclub/base": ["@libreclub/base@workspace:packages/base"],
-
-    "@libreclub/home": ["@libreclub/home@workspace:packages/home"],
 
     "@mantine/core": ["@mantine/core@9.9.1", "", { "dependencies": { "@floating-ui/react": "^0.27.20", "clsx": "^2.1.1", "react-number-format": "^5.4.5", "react-remove-scroll": "^2.7.2", "type-fest": "^5.10.0" }, "peerDependencies": { "@mantine/hooks": "9.9.1", "react": "^19.2.0", "react-dom": "^19.2.0" } }, "sha512-lYIznzrcdky/bdUKU4ThX7ixaMioqwNIVkSr11SAQZF6OSbHJO2N3IFttT4b+7RI4tAFAKF4AAQFt9rnvl35bw=="],
 

@@ -7,6 +7,7 @@
     "dev": "react-router dev",
     "build": "react-router build",
     "build:demo-site": "react-router build --mode demo-site",
+    "deploy:demo-site": "cf d1 migrations apply aba1e543-87be-4fcd-b7a4-47ceaaf7c56e && cf deploy --prebuilt --force --no-provision",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local",
     "typegen": "cf workers types && react-router typegen",

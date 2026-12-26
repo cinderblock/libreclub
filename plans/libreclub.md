@@ -37,7 +37,7 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - [x] Members, roles, name privacy
 - [x] Emails: sign-in, off the waitlist, session cancelled, series ended
 - [x] Demo mode: `"demo": true` in `CLUB` (`server/demo.ts`)
-- [x] Homepage (`packages/home`), reviewed by Gemini 4 Neon
+- [x] Homepage (in its own repo), reviewed by Gemini 4 Neon
 - [ ] Deploy the homepage and the demo (current)
 - [ ] Setup and update guide for a club on its own Cloudflare account, tested on a clean account
 - [ ] PWA: manifest, icons, offline page
@@ -68,6 +68,7 @@ Everything it ranked "before the demo goes public" is done. Still open:
 - `cf deploy --mode` fails ("`react-router build` does not currently support `--mode`"). Build with `bun run build:demo-site`, then `cf deploy --prebuilt`.
 - Mantine's default colors fail contrast: white on teal is about 2.5:1. The theme uses shade 9 and a darker dimmed gray.
 - Emailing anyone but verified addresses needs the Workers Paid plan.
+- `deploy:demo-site` uses `--force` because the demo's first Worker version wasn't deployed from Git, and `--no-provision` so a deploy never makes its own database.
 
 ## Before a club's first deploy
 

@@ -11,7 +11,7 @@
   ],
   "scripts": {
     "dev": "bun run --cwd packages/base dev",
-    "build": "bun run --cwd packages/base build && bun run --cwd packages/home build",
+    "build": "bun run --cwd packages/base build",
     "typecheck": "bun run --cwd packages/base typecheck",
     "test": "bun run --cwd packages/base test",
     "lint": "oxlint",

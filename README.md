@@ -40,7 +40,8 @@ Set `"demo": true` in `CLUB` to let anyone look around as a member, a coach, or 
 - `packages/base/server`: the database schema, booking, scheduling, sign-in, and email. No UI.
 - `packages/base/app`: the pages, with React Router and Mantine, rendered on the server.
 - `packages/base/workers/app.ts`: the Cloudflare Worker that serves the pages and extends the schedule daily.
-- `packages/home`: the project's homepage, plain HTML and CSS. `bun run --cwd packages/home dev` serves it on port 5293.
+
+The project's homepage is a separate site, in its own repo.
 
 The base knows nothing about gyms. Workouts, scores, and personal records will be a separate module on top of it.
 
