@@ -150,7 +150,7 @@ export function BookButton({ booking }: { booking: Booking }) {
   return (
     <div style={{ flexShrink: 0 }}>
       {answer?.ask ? (
-        <fetcher.Form method="post" action="/?index" onSubmit={onSubmit}>
+        <fetcher.Form method="post" action="/schedule" onSubmit={onSubmit}>
           <input type="hidden" name="session" value={session.id} />
           <input type="hidden" name="sure" value="yes" />
           <Stack gap="xs" w={150}>
@@ -167,7 +167,7 @@ export function BookButton({ booking }: { booking: Booking }) {
         </fetcher.Form>
       ) : (
         (shown.mine || !shown.hosting) && (
-          <fetcher.Form method="post" action="/?index" onSubmit={onSubmit}>
+          <fetcher.Form method="post" action="/schedule" onSubmit={onSubmit}>
             <input type="hidden" name="session" value={session.id} />
             <Button
               type="submit"

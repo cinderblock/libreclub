@@ -17,13 +17,15 @@ type Context = Readonly<RouterContextProvider>;
 
 export const isStaff = (viewer: Viewer) => viewer.role !== 'member';
 
-/** Loads who is signed in, or sends them to sign in. Returns the cookies that keep them signed in. */
-export async function identify(context: Context, request: Request): Promise<string[]> {
+/**
+ * Loads who is signed in, or sends them to sign in. Returns the cookies that keep them signed in.
+ * `page` is the router's own `url`, because `request.url` can be the address of a page's data instead.
+ */
+export async function identify(context: Context, request: Request, page: URL): Promise<string[]> {
   const { auth, db } = context.get(appContext);
   const { response, headers } = await auth.api.getSession({ headers: request.headers, returnHeaders: true });
   if (!response) {
-    const { pathname, search } = new URL(request.url);
-    throw redirect(`/sign-in?${new URLSearchParams({ next: pathname + search })}`);
+    throw redirect(`/sign-in?${new URLSearchParams({ next: page.pathname + page.search })}`);
   }
   const { id, name, email } = response.user;
   const [row] = await db.select().from(member).where(eq(member.id, id));

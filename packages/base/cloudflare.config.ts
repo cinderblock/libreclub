@@ -1,8 +1,15 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { bindings, defineConfig, triggers } from 'cf/config';
 import * as entrypoint from './workers/app.ts' with { type: 'cf-worker' };
 
-/** What each mode deploys: a club, or the project's public demo. Every other mode runs on this machine. */
-const deployments: Record<string, string> = { production: 'libreclub', 'demo-site': 'libreclub-demo' };
+/** Where a demo is deployed. `DEMO_DIR` picks another demo's folder: see demo/index.ts. */
+const demo = JSON.parse(
+  readFileSync(path.resolve(import.meta.dirname, process.env.DEMO_DIR ?? 'demo', 'deploy.json'), 'utf8'),
+) as { worker: string; database: { name: string; id: string }; origin: string };
+
+/** What each mode deploys: a club, or a public demo. Every other mode runs on this machine. */
+const deployments: Record<string, string> = { production: 'libreclub', 'demo-site': demo.worker };
 
 /**
  * A club's deploy finds or creates its database by name. The demo's already exists, and package.json's
@@ -10,7 +17,7 @@ const deployments: Record<string, string> = { production: 'libreclub', 'demo-sit
  */
 const databases: Record<string, { name: string; id?: string }> = {
   production: { name: 'libreclub' },
-  'demo-site': { name: 'libreclub-demo', id: 'aba1e543-87be-4fcd-b7a4-47ceaaf7c56e' },
+  'demo-site': demo.database,
 };
 
 /** Each club sets these outside the repo. See .dev.vars.example. */
@@ -27,11 +34,11 @@ const clubSettings = {
 const demoSettings = {
   OWNER_EMAIL: bindings.text('owner@demo.invalid'),
   EMAIL_FROM: bindings.text('club@demo.invalid'),
-  PUBLIC_ORIGIN: bindings.text('https://demo.libreclub.tomsawyerlabs.com'),
+  PUBLIC_ORIGIN: bindings.text(demo.origin),
   CLUB: bindings.text(
     JSON.stringify({
       timeZone: 'America/Los_Angeles',
-      passkeyDomain: 'demo.libreclub.tomsawyerlabs.com',
+      passkeyDomain: new URL(demo.origin).hostname,
       demo: true,
     }),
   ),

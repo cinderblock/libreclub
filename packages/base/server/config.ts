@@ -66,7 +66,7 @@ export const newClub: ClubSettings = {
 };
 
 export interface Club extends ClubSettings, Pick<Deployment, 'timeZone' | 'demo'> {
-  /** Names of stored pictures. The icon is the logo on a square. */
+  /** Names of stored pictures, or a demo's own addresses, which start with a slash. The icon is the logo on a square. */
   logo: string | null;
   icon: string | null;
 }

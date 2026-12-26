@@ -194,7 +194,7 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
   const busy = useNavigation().state !== 'idle';
   return (
     <ListMotion>
-      <Anchor component={Link} to="/">
+      <Anchor component={Link} to="/schedule">
         Back to the schedule
       </Anchor>
       <Group justify="space-between" align="flex-start" wrap="nowrap">

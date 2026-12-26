@@ -94,7 +94,9 @@ test('a coach cannot take a spot in their own class', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^(Book|Join waitlist):/ })).toHaveCount(0);
   await shot(page, 'demo-coach');
   const session = (await page.locator('a[href^="/sessions/"]').last().getAttribute('href'))!;
-  const refused = await page.request.post('/?index', { form: { intent: 'book', session: session.split('/').at(-1)! } });
+  const refused = await page.request.post('/schedule', {
+    form: { intent: 'book', session: session.split('/').at(-1)! },
+  });
   expect(refused.ok()).toBe(true);
   await page.goto(session);
   await expect(page.getByText('You’re the coach')).toBeVisible();

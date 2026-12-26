@@ -1,8 +1,8 @@
+import demoSite from '#demo';
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { describe, expect, it } from 'vitest';
 import { checkPasskeyDomain, newClub, parseDeployment, settingsSchema } from '../server/config';
-import { demoClub } from '../server/demo';
 import { R2ImageStore, readPng } from '../server/images';
 import * as schema from '../server/schema';
 import { loadClub, removeLogo, saveLogo, saveSettings } from '../server/settings';
@@ -34,7 +34,7 @@ describe('club settings', () => {
 
   it('are fixed in a demo', async () => {
     await saveSettings(db, settings);
-    expect(await loadClub(db, { ...club, demo: true })).toMatchObject(demoClub);
+    expect(await loadClub(db, { ...club, demo: true })).toMatchObject(demoSite.club);
   });
 
   it('keep the logo apart from the rest, and delete pictures no longer used', async () => {

@@ -39,7 +39,7 @@ export async function tellCancelled(app: App, sessionId: number, memberIds: stri
     app,
     memberIds,
     `Cancelled: ${title}, ${when}`,
-    `${title} at ${app.club.name} on ${when} has been cancelled.\n\nSee the schedule:\n${app.origin}`,
+    `${title} at ${app.club.name} on ${when} has been cancelled.\n\nSee the schedule:\n${app.origin}/schedule`,
   );
 }
 
@@ -48,6 +48,6 @@ export async function tellSeriesEnded(app: App, title: string, memberIds: string
     app,
     memberIds,
     `${title} has ended`,
-    `${title} is no longer on the schedule at ${app.club.name}. The upcoming ${app.club.words.session.many} you booked or were waiting for are cancelled.\n\nSee the schedule:\n${app.origin}`,
+    `${title} is no longer on the schedule at ${app.club.name}. The upcoming ${app.club.words.session.many} you booked or were waiting for are cancelled.\n\nSee the schedule:\n${app.origin}/schedule`,
   );
 }

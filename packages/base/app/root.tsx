@@ -35,8 +35,9 @@ import classes from './root.module.css';
 export { shouldRevalidate } from './optimistic';
 
 export function loader({ context }: Route.LoaderArgs) {
-  const { name, color, words, logo, icon, demo } = context.get(appContext).club;
-  return { name, color, words, logo, icon, demo };
+  const { club, unofficial } = context.get(appContext);
+  const { name, color, words, logo, icon, demo } = club;
+  return { name, color, words, logo, icon, demo, unofficial };
 }
 
 export const meta: Route.MetaFunction = ({ loaderData }) => [{ title: loaderData?.name ?? 'LibreClub' }];
@@ -92,7 +93,7 @@ const darkerText: CSSVariablesResolver = theme => {
 
 export function Layout({ children }: { children: ReactNode }) {
   // Missing when the club's settings failed to load, so the error page is gray.
-  const { color = '#495057', icon = null } = useRouteLoaderData<typeof loader>('root') ?? {};
+  const { color = '#495057', icon = null, unofficial } = useRouteLoaderData<typeof loader>('root') ?? {};
   return (
     <html lang="en" {...mantineHtmlProps}>
       <head>
@@ -104,6 +105,7 @@ export function Layout({ children }: { children: ReactNode }) {
         ) : (
           <link rel="icon" href="/icon.svg" type="image/svg+xml" />
         )}
+        {unofficial && <meta name="robots" content="noindex, nofollow" />}
         <Meta />
         <Links />
       </head>
@@ -122,8 +124,25 @@ export function Layout({ children }: { children: ReactNode }) {
   );
 }
 
+/** So nobody mistakes a demo made for a club for the club's own site. */
+function Unofficial() {
+  const { unofficial, words } = useClub();
+  if (!unofficial) return null;
+  return (
+    <aside className={classes.unofficial}>
+      This is an unofficial demo, not the real {unofficial.club} website. The people and {words.session.many} are made
+      up. <a href={unofficial.url}>Go to the real website</a>
+    </aside>
+  );
+}
+
 export default function Root() {
-  return <Outlet />;
+  return (
+    <>
+      <Unofficial />
+      <Outlet />
+    </>
+  );
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
@@ -141,7 +160,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
         <Title order={1}>{title}</Title>
         {detail && <Text>{detail}</Text>}
         {import.meta.env.DEV && error instanceof Error && <pre>{error.stack}</pre>}
-        <Button component={Link} to="/" variant="light">
+        <Button component={Link} to="/schedule" variant="light">
           Go to the schedule
         </Button>
       </Stack>

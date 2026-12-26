@@ -1,6 +1,6 @@
 import { useClub } from './root';
 
-export const imageUrl = (key: string) => `/images/${key}`;
+export const imageUrl = (key: string) => (key.startsWith('/') ? key : `/images/${key}`);
 
 /** The club's logo, or its name if it has none. The white plate keeps dark logos visible in dark mode. */
 export function ClubName({ height }: { height: number }) {

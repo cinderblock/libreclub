@@ -1,6 +1,6 @@
+import demoSite from '#demo';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { newClub, type Club, type ClubSettings, type Deployment } from './config';
-import { demoClub } from './demo';
 import type { ImageStore } from './images';
 import * as schema from './schema';
 
@@ -8,7 +8,11 @@ type Db = DrizzleD1Database<typeof schema>;
 type Pictures = Pick<Club, 'logo' | 'icon'>;
 
 export async function loadClub(db: Db, { timeZone, demo }: Pick<Deployment, 'timeZone' | 'demo'>): Promise<Club> {
-  if (demo) return { ...demoClub, timeZone, demo, logo: null, icon: null };
+  // Fixed, because everyone would see a visitor's change, even on the sign-in page.
+  if (demo) {
+    const { club, logo = null, icon = null } = demoSite;
+    return { ...club, timeZone, demo, logo, icon };
+  }
   const [row] = await db.select().from(schema.clubSettings);
   const { name, color, words, logo, icon } = row ?? { ...newClub, logo: null, icon: null };
   return { name, color, words, logo, icon, timeZone, demo };

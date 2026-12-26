@@ -12,9 +12,9 @@ import type { Route } from './+types/sign-in';
 
 /** Only paths on this site, so a crafted link can't send people elsewhere after they sign in. */
 export function safeNext(next: string | null): string {
-  if (!next) return '/';
+  if (!next) return '/schedule';
   const url = new URL(next, 'https://here.invalid');
-  return url.origin === 'https://here.invalid' && next.startsWith('/') ? url.pathname + url.search : '/';
+  return url.origin === 'https://here.invalid' && next.startsWith('/') ? url.pathname + url.search : '/schedule';
 }
 
 export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Sign in');

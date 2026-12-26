@@ -7,19 +7,13 @@ import type { BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthEndpoint } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
-import type { Club, ClubSettings } from './config';
-import { clubToday, extendSchedule } from './schedule';
+import demo from '#demo';
+import type { Club } from './config';
+import { clubToday, DAYS_AHEAD, occurrences } from './schedule';
 import type { Role } from './schema';
 
 export const demoRoles = ['member', 'staff', 'owner'] as const satisfies Role[];
 export type DemoRole = (typeof demoRoles)[number];
-
-/** Fixed, because everyone would see a visitor's change, even on the sign-in page. */
-export const demoClub: ClubSettings = {
-  name: 'LibreClub Demo',
-  color: '#087f5b',
-  words: { session: { one: 'class', many: 'classes' }, host: { one: 'coach', many: 'coaches' } },
-};
 
 type DemoClub = Pick<Club, 'timeZone' | 'demo'>;
 
@@ -52,14 +46,6 @@ const others = [
   'Tariq Aziz',
 ];
 
-const series = [
-  { title: 'Early Bird', weekdays: [1, 2, 3, 4, 5], startTime: '06:00', durationMinutes: 60, capacity: 10 },
-  { title: 'Lunch Hour', weekdays: [1, 3, 5], startTime: '12:00', durationMinutes: 45, capacity: 8 },
-  { title: 'After Work', weekdays: [1, 2, 3, 4], startTime: '17:30', durationMinutes: 60, capacity: 12 },
-  { title: 'Beginners Welcome', weekdays: [2, 4], startTime: '18:45', durationMinutes: 60, capacity: 6 },
-  { title: 'Weekend Open', weekdays: [6, 7], startTime: '09:00', durationMinutes: 90, capacity: 14 },
-];
-
 /** Children before parents, so foreign keys hold. */
 const tables = [
   'booking',
@@ -87,6 +73,17 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
     ...others.map((name, i) => ({ id: `demo-${i}`, name, role: 'member', showOnLists: i % 4 === 0 ? 0 : 1 })),
   ].map(person => ({ ...person, email: `${person.name.toLowerCase().replace(' ', '.')}@demo.invalid` }));
 
+  const today = clubToday(club.timeZone, now);
+  const until = Temporal.PlainDate.from(today).add({ days: DAYS_AHEAD }).toString();
+  const sessions = demo.series
+    .flatMap((series, i) =>
+      occurrences({ ...series, id: i + 1, startsOn: today, endsOn: null }, club.timeZone, today, until)
+        .filter(({ startsAt }) => startsAt > now.getTime())
+        .map(times => ({ ...times, templateId: i + 1 })),
+    )
+    .map((session, i) => ({ ...session, id: i + 1 }));
+
+  // One batch with fixed ids, so when two first visitors both fill a new demo, neither one's links break.
   await db.batch([
     ...tables.map(table => db.prepare(`DELETE FROM ${table}`)),
     db
@@ -103,19 +100,24 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
       .bind(JSON.stringify(people)),
     db
       .prepare(
-        `INSERT INTO session_template (title, host_id, capacity, weekdays, start_time, duration_minutes, starts_on)
-         SELECT value ->> 'title', ?2, value ->> 'capacity', value ->> 'weekdays', value ->> 'startTime',
+        `INSERT INTO session_template (id, title, host_id, capacity, weekdays, start_time, duration_minutes, starts_on)
+         SELECT key + 1, value ->> 'title', ?2, value ->> 'capacity', value ->> 'weekdays', value ->> 'startTime',
            value ->> 'durationMinutes', ?3
          FROM json_each(?1)`,
       )
-      .bind(JSON.stringify(series), visitors.staff.id, clubToday(club.timeZone, now)),
-  ]);
-  await extendSchedule(db, club.timeZone, now);
-
-  // Fills each session with a different crowd: some half empty, some full with a waitlist.
-  await db
-    .prepare(
-      `INSERT INTO booking (session_id, member_id, status, created_at)
+      .bind(JSON.stringify(demo.series), visitors.staff.id, today),
+    db
+      .prepare(
+        `INSERT INTO session (id, template_id, title, host_id, capacity, local_date, starts_at, ends_at)
+         SELECT r.value ->> 'id', t.id, t.title, t.host_id, t.capacity, r.value ->> 'localDate',
+           r.value ->> 'startsAt', r.value ->> 'endsAt'
+         FROM json_each(?) r JOIN session_template t ON t.id = r.value ->> 'templateId'`,
+      )
+      .bind(JSON.stringify(sessions)),
+    // Fills each session with a different crowd: some half empty, some full with a waitlist.
+    db
+      .prepare(
+        `INSERT INTO booking (session_id, member_id, status, created_at)
        SELECT sessionId, memberId, CASE WHEN place <= capacity THEN 'booked' ELSE 'waitlisted' END, ?
        FROM (
          SELECT s.id AS sessionId, m.id AS memberId, s.capacity, s.id * 7 % (s.capacity + 3) AS crowd,
@@ -123,14 +125,19 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
          FROM session s JOIN member m WHERE m.id NOT IN ('demo-member', 'demo-staff', 'demo-owner')
        )
        WHERE place <= crowd ORDER BY sessionId, place`,
-    )
-    .bind(now.getTime())
-    .run();
+      )
+      .bind(now.getTime()),
+  ]);
+}
+
+/** Fills a brand new demo, so its first visitor doesn't find it empty. */
+export async function seedDemo(db: D1Database, club: DemoClub) {
+  if (!(await seeded(db))) await resetDemo(db, club, new Date());
 }
 
 /** Readies a visitor's account, undoing whatever an earlier visitor changed about it. */
 async function prepareVisitor(db: D1Database, club: DemoClub, role: DemoRole) {
-  if (!(await seeded(db))) await resetDemo(db, club, new Date());
+  await seedDemo(db, club);
   const { id, name } = visitors[role];
   await db.batch([
     db.prepare(`UPDATE auth_user SET name = ?2 WHERE id = ?1`).bind(id, name),

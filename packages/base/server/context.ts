@@ -1,3 +1,4 @@
+import demoSite from '#demo';
 import { drizzle, type DrizzleD1Database } from 'drizzle-orm/d1';
 import { createContext } from 'react-router';
 import { createAuth, type Auth } from './auth';
@@ -6,6 +7,7 @@ import { CloudflareEmailSender, type EmailSender } from './email';
 import { R2ImageStore, type ImageStore } from './images';
 import * as schema from './schema';
 import { loadClub } from './settings';
+import type { Demo, Website } from './site';
 
 export interface App {
   auth: Auth;
@@ -18,6 +20,9 @@ export interface App {
   /** Missing in a demo, where strangers could use it to publish pictures. */
   images?: ImageStore;
   origin: string;
+  /** The public home page. Only demos have one until owners can build theirs in the app. */
+  website?: Website;
+  unofficial?: Demo['unofficial'];
   waitUntil: (promise: Promise<unknown>) => void;
 }
 
@@ -49,5 +54,6 @@ export async function createApp(
   });
   if (!club.demo && !env.MEDIA) throw new Error('The MEDIA bucket is missing');
   const images = club.demo || !env.MEDIA ? undefined : new R2ImageStore(env.MEDIA);
-  return { auth, club, db, d1: env.DB, email, images, origin, waitUntil };
+  const { website, unofficial }: Partial<Demo> = club.demo ? demoSite : {};
+  return { auth, club, db, d1: env.DB, email, images, origin, website, unofficial, waitUntil };
 }

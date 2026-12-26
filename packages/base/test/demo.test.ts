@@ -1,14 +1,15 @@
+import demoSite from '#demo';
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { describe, expect, it } from 'vitest';
 import { createAuth } from '../server/auth';
 import type { Club } from '../server/config';
-import { demoClub, resetDemo } from '../server/demo';
+import { resetDemo } from '../server/demo';
 import * as schema from '../server/schema';
 import { addMembers, NOW } from './helpers';
 
 const club = (demo: boolean): Club => ({
-  ...demoClub,
+  ...demoSite.club,
   timeZone: 'America/Los_Angeles',
   demo,
   logo: null,
@@ -55,6 +56,16 @@ describe('demo', () => {
     await addMembers('visitor-made-this');
     await resetDemo(env.DB, club(true), NOW);
     expect(await count('member')).toBe(members);
+  });
+
+  it('gives the same sessions to two visitors who both find it empty', async () => {
+    const ids = async () =>
+      (await env.DB.prepare(`SELECT id, title, starts_at FROM session ORDER BY id`).all()).results;
+    await Promise.all([resetDemo(env.DB, club(true), NOW), resetDemo(env.DB, club(true), NOW)]);
+    const before = await ids();
+    expect(before.length).toBeGreaterThan(50);
+    await resetDemo(env.DB, club(true), NOW);
+    expect(await ids()).toEqual(before);
   });
 
   it('refuses to touch a real club', async () => {

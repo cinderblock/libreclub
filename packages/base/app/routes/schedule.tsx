@@ -143,7 +143,7 @@ function WeekButton({ week, disabled, children }: { week: number; disabled: bool
     );
   }
   return (
-    <Button variant="default" component={Link} to={week > 0 ? `/?week=${week}` : '/'}>
+    <Button variant="default" component={Link} to={week > 0 ? `/schedule?week=${week}` : '/schedule'}>
       {children}
     </Button>
   );

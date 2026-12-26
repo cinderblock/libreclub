@@ -68,6 +68,32 @@ export async function extendSchedule(db: D1Database, timeZone: string, now: Date
   return result.meta.changes;
 }
 
+export interface Upcoming {
+  id: number;
+  title: string;
+  startsAt: number;
+  endsAt: number;
+  /** Spots nobody holds or waits for. */
+  left: number;
+}
+
+/** What anyone may see: the sessions on the next few days that have any. */
+export async function upcoming(db: D1Database, now: Date, days: number): Promise<Upcoming[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT s.id, s.title, s.starts_at AS startsAt, s.ends_at AS endsAt, max(0, s.capacity - count(b.id)) AS left
+       FROM session s LEFT JOIN booking b ON b.session_id = s.id AND b.status <> 'cancelled'
+       WHERE s.status = 'scheduled' AND s.starts_at > ?1 AND s.local_date IN (
+         SELECT DISTINCT local_date FROM session WHERE status = 'scheduled' AND starts_at > ?1
+         ORDER BY local_date LIMIT ?2
+       )
+       GROUP BY s.id ORDER BY s.starts_at, s.title`,
+    )
+    .bind(now.getTime(), days)
+    .all<Upcoming>();
+  return results;
+}
+
 /** Stops a series today and cancels its sessions that haven't started. Returns the members who had a place. */
 export async function endSeries(db: D1Database, templateId: number, today: string, now: Date) {
   const [affected] = await db.batch([

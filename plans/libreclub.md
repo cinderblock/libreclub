@@ -47,6 +47,8 @@ Passkeys belong to `passkeyDomain`, which can be the domain above the site's own
 
 1. [x] Club settings page, picture storage, passkey domain
 2. [ ] Website switch, public home page, and sections
+   - [x] The home page and its sections (`app/routes/home.tsx`, types in `server/site.ts`), shown when a site has a `website`. The schedule moved to `/schedule`.
+   - [ ] Let owners switch it on, and choose, reorder, and fill in sections. Until then only a demo can have one, from its folder.
 3. [ ] Extra pages from the same sections
 4. [ ] Schedule that other sites can embed
 
@@ -85,8 +87,15 @@ Everything it ranked "before the demo goes public" is done. Still open:
 - [ ] One demo visitor can end every class until the nightly reset. Watch whether it happens.
 - [ ] Clearer focus ring on text fields, a skip link, larger tap targets for class titles, and the club's name on "Page not found"
 
+## Other demos
+
+`DEMO_DIR` replaces `packages/base/demo` with another folder: `index.ts` (name, color, words, logo, class times, website) and `deploy.json` (Worker, database, address).
+
 ## Findings
 
+- A club with two locations has nowhere to say which one a session is at. The base has no locations yet.
+- React Router's `request.url` can be the address of a page's data (`/sessions/3.data`). Use the `url` argument for anything a person is sent back to.
+- Two first visitors could both fill an empty demo and renumber each other's sessions. Filling it is now one batch with fixed ids.
 - `@cloudflare/vite-plugin` 2 ignores `wrangler.jsonc` and stops with "Found `wrangler.jsonc` but no `cloudflare.config.ts`". The `cf` CLI replaces Wrangler.
 - `cf d1 migrations apply` accepts only a UUID ("Expected a D1 database ID"), even with `--local`, so the config gives local runs a fixed one.
 - typescript-eslint doesn't support TypeScript 7 yet, so lint is Oxlint.

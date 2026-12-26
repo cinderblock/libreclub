@@ -1,0 +1,41 @@
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+
+test('a stranger reads the home page, then finds a session to book', async ({ page, request }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Climb with friends' })).toBeVisible();
+  for (const name of ['About', 'How it works', 'Coming up', 'Prices', 'Photos', 'Visit'])
+    await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+  await expect(page.getByRole('link', { name: '(555) 555-0100' })).toHaveAttribute('href', 'tel:5555550100');
+  // It says whose site it isn't, and stays out of search results.
+  await expect(page.getByText('This is an unofficial demo, not the real Example Climbing website.')).toBeVisible();
+  await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, nofollow');
+  const button = page.getByRole('link', { name: 'Find a climb' });
+  const [text, fill] = await button.evaluate(link => {
+    const { color, backgroundColor } = getComputedStyle(link);
+    return [color, backgroundColor];
+  });
+  expect(text).not.toBe(fill);
+  // Nobody signed in, so nobody's name.
+  await expect(page.locator('body')).not.toContainText('Casey');
+
+  const photo = page.getByRole('img', { name: 'The hall', exact: true });
+  await photo.scrollIntoViewIfNeeded();
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({ path: path.join(import.meta.dirname, `.run/site/home-${width}.png`), fullPage: true });
+  }
+
+  // Once its scripts have loaded, a link fetches the next page's data instead of the page.
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('link', { name: 'Evening Wall' }).last().click();
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Fsessions%2F\d+$/);
+  await page.getByRole('button', { name: 'Look around as a member' }).click();
+  await expect(page.getByRole('heading', { name: 'Evening Wall' })).toBeVisible();
+  await expect(page.getByText('This is an unofficial demo')).toBeVisible();
+  await page.getByRole('link', { name: 'Example Climbing', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Climb with friends' })).toBeVisible();
+  expect((await request.get('/schedule', { maxRedirects: 0 })).status()).toBe(302);
+});

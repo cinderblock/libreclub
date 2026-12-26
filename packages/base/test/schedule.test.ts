@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { book } from '../server/booking';
-import { endSeries, extendSchedule, occurrences } from '../server/schedule';
-import { addMembers, NOW } from './helpers';
+import { endSeries, extendSchedule, occurrences, upcoming } from '../server/schedule';
+import { addMembers, addSession, NOW } from './helpers';
 
 const zone = 'America/Los_Angeles';
 const series = {
@@ -25,6 +25,24 @@ async function addSeries(weekdays: number[]) {
 }
 
 describe('schedule', () => {
+  it('shows strangers what is coming up, counting the people waiting', async () => {
+    await addMembers('a', 'b');
+    const soon = new Date(NOW.getTime() + 3_600_000);
+    const open = await addSession(3, soon);
+    const full = await addSession(1, soon);
+    const cancelled = await addSession(3, soon);
+    await addSession(3, new Date(NOW.getTime() - 3_600_000));
+    await env.DB.prepare(`UPDATE session SET status = 'cancelled' WHERE id = ?`).bind(cancelled).run();
+    await book(env.DB, open, 'a', NOW);
+    await book(env.DB, full, 'a', NOW);
+    await book(env.DB, full, 'b', NOW);
+    const shown = await upcoming(env.DB, NOW, 3);
+    expect(shown.map(({ id, left }) => [id, left])).toEqual([
+      [open, 2],
+      [full, 0],
+    ]);
+  });
+
   it('keeps the same wall-clock time across a clock change', () => {
     const found = occurrences(series, zone, '2026-03-01', '2026-03-09');
     expect(found.map(o => [o.localDate, new Date(o.startsAt).toISOString()])).toEqual([
