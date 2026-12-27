@@ -98,6 +98,12 @@ test('on a wide screen the schedule is a calendar that keeps going, and the brow
   for (const { text } of pieces) expect(text).toContain('of 3 classes left');
   await expect(page.locator('[data-week]').first()).toBeHidden();
   await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/demo-calendar-top.png') });
+  // Partway into a row, where its bars and day names stay in view.
+  await page
+    .locator('[data-row]')
+    .nth(1)
+    .evaluate(row => scrollTo(0, row.getBoundingClientRect().top + scrollY + 220));
+  await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/demo-calendar-scrolled.png') });
 
   // It goes past what can be booked.
   await expect(async () => {

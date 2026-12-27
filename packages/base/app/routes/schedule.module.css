@@ -78,7 +78,7 @@
   }
 
   .calendar .week[data-bars] {
-    --bars: 2.25rem;
+    --bars: 2.5rem;
   }
 
   .calendar .days {
@@ -102,12 +102,12 @@
   /* Reaches down beside the days, which gives it room to stay in view. */
   .calendar .bar {
     position: sticky;
-    top: var(--heading);
+    top: calc(var(--heading) + 0.5rem);
     z-index: 2;
     display: flex;
     grid-row: 1 / span 2;
     align-self: start;
-    margin-top: 0.25rem;
+    margin-top: 0.5rem;
   }
 
   .calendar .day {
@@ -124,6 +124,14 @@
     z-index: 1;
     padding: 0.3rem 0.5rem;
     font-size: 1rem;
+    background: var(--mantine-color-body);
+  }
+
+  /* Behind the bar and around it, so that no session shows through as it scrolls by. */
+  .calendar .date::before {
+    position: absolute;
+    inset: calc(-1 * var(--bars)) 0 100%;
+    content: '';
     background: var(--mantine-color-body);
   }
 
