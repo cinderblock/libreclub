@@ -157,14 +157,17 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
     // to book cancelled a few hours before.
     db
       .prepare(
-        `INSERT INTO booking (session_id, member_id, status, created_at, cancelled_at, gave_up_spot, came_at)
+        `INSERT INTO booking (session_id, member_id, status, created_at, cancelled_at, gave_up_spot, came_at, walk_in)
          SELECT sessionId, memberId,
            CASE WHEN place > crowd THEN 'cancelled' WHEN place <= capacity THEN 'booked' ELSE 'waitlisted' END,
-           starts_at - (24 + (sessionId * 31 + place * 17) % 96) * 3600000,
+           -- Now and then, the last one just showed up.
+           iif(walk_in, starts_at, starts_at - (24 + (sessionId * 31 + place * 17) % 96) * 3600000),
            iif(place > crowd, starts_at - (1 + sessionId % 9) * 3600000, NULL), place > crowd,
            -- Some don't come, and more of them on some days than on others.
-           iif(place <= min(crowd, capacity) AND (place = 1 OR (sessionId + place * 5) % 17 > popular), starts_at, NULL)
-         FROM (
+           iif(place <= min(crowd, capacity) AND (place = 1 OR walk_in OR (sessionId + place * 5) % 17 > popular),
+             starts_at, NULL),
+           walk_in
+         FROM (SELECT *, place > 1 AND place = crowd AND crowd <= capacity AND sessionId % 5 = 0 AS walk_in FROM (
            SELECT *, max(1, CAST(round(capacity * (0.25 + popular * 0.17)) AS INTEGER) + sessionId * 7 % 5 - 2) AS crowd
            FROM (
              SELECT s.id AS sessionId, m.id AS memberId, s.capacity, s.starts_at,
@@ -173,7 +176,7 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
              FROM session s JOIN member m
              WHERE s.starts_at <= ?1 AND m.id NOT IN ('demo-member', 'demo-staff', 'demo-owner')
            )
-         )
+         ))
          WHERE place <= crowd OR (place = crowd + 1 AND crowd < capacity AND sessionId % 3 = 0)
          ORDER BY sessionId, place`,
       )

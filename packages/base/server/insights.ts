@@ -26,6 +26,8 @@ export interface Held {
   late: number;
   /** How many were checked in. Null if nobody kept track. */
   came: number | null;
+  /** Of those, how many hadn't booked. */
+  walkIns: number;
   /** Whether its series goes on. */
   current: number;
 }
@@ -36,7 +38,7 @@ export interface Totals {
   booked: number;
   waiting: number;
   late: number;
-  /** Had a spot in a session where staff kept track of who came. */
+  /** Had booked a spot in a session where staff kept track of who came. */
   expected: number;
   /** Of those, how many didn't come. */
   missed: number;
@@ -77,14 +79,14 @@ const MOST_IDEAS = 3;
 
 const none = (): Totals => ({ sessions: 0, spots: 0, booked: 0, waiting: 0, late: 0, expected: 0, missed: 0 });
 
-function add(totals: Totals, { capacity, booked, waiting, late, came }: Held) {
+function add(totals: Totals, { capacity, booked, waiting, late, came, walkIns }: Held) {
   totals.sessions += 1;
   totals.spots += capacity;
   totals.booked += booked;
   totals.waiting += waiting;
   totals.late += late;
   if (came !== null) {
-    totals.expected += booked;
+    totals.expected += booked - walkIns;
     totals.missed += booked - came;
   }
 }
@@ -215,6 +217,7 @@ export async function insights(db: D1Database, timeZone: string, weeks: number, 
          count(CASE WHEN b.gave_up_spot AND NOT b.free_cancel AND b.cancelled_at >= s.starts_at
            - coalesce((SELECT cancel_hours FROM club_settings), ${newClub.cancelHours}) * 3600000 THEN 1 END) AS late,
          iif(${keptTrack('s')}, count(CASE WHEN b.status = 'booked' THEN b.came_at END), NULL) AS came,
+         count(CASE WHEN b.status = 'booked' AND b.walk_in THEN 1 END) AS walkIns,
          t.id IS NOT NULL AND (t.ends_on IS NULL OR t.ends_on >= ?2) AS current
        FROM session s
        LEFT JOIN auth_user u ON u.id = s.host_id

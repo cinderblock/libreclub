@@ -231,6 +231,8 @@ export const booking = sqliteTable(
     cancelledAt: timestamp('cancelled_at'),
     /** When staff checked them in. */
     cameAt: timestamp('came_at'),
+    /** They came without a spot, and staff gave them one at the door. */
+    walkIn: integer('walk_in', { mode: 'boolean' }).notNull().default(false),
     /** Cancelled after the cutoff, so it still counts toward the member's weekly limit. */
     counts: integer({ mode: 'boolean' }).notNull().default(false),
     /** What they cancelled was a spot, not a place on the waitlist. */

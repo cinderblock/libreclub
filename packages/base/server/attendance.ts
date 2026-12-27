@@ -1,7 +1,11 @@
 /**
  * Who showed up. Staff check people in on the session's page. Someone with a spot who isn't checked in only counts as
  * a no-show once anyone has been, or staff say that nobody came, because otherwise nobody was keeping track.
+ *
+ * Someone who came without a spot is given one by checking them in, even when it's full or their week is used up:
+ * they're already there, and staff decided to let them in.
  */
+import { hasRoom } from './allowance';
 
 /** People arrive before it starts. */
 export const CHECK_IN_EARLY = 30 * 60_000;
@@ -15,8 +19,31 @@ export const keptTrack = (session: string) =>
 
 const open = `EXISTS (SELECT 1 FROM session WHERE id = ?1 AND status = 'scheduled' AND starts_at <= ?2)`;
 
-/** Answers whether it could be done. */
+/** Someone was checked in, so it's no longer true that nobody came. */
+const someoneCame = (db: D1Database, sessionId: number) =>
+  db
+    .prepare(
+      `UPDATE session SET nobody_came = 0
+       WHERE id = ? AND EXISTS (SELECT 1 FROM booking WHERE session_id = session.id AND came_at IS NOT NULL)`,
+    )
+    .bind(sessionId);
+
+/**
+ * Answers whether it could be done. Unchecking someone who came without a spot takes it away again, because they
+ * can't be a no-show. They go back to the waitlist if that's where they were.
+ */
 export async function checkIn(db: D1Database, sessionId: number, memberId: string, came: boolean, now: Date) {
+  if (!came) {
+    const mine = `session_id = ?1 AND member_id = ?2 AND status = 'booked' AND walk_in = 1`;
+    const [left, back] = await db.batch([
+      // `addWalkIn` made it, so it's as old as the check-in.
+      db.prepare(`DELETE FROM booking WHERE ${mine} AND created_at = came_at`).bind(sessionId, memberId),
+      db
+        .prepare(`UPDATE booking SET status = 'waitlisted', walk_in = 0, came_at = NULL WHERE ${mine}`)
+        .bind(sessionId, memberId),
+    ]);
+    if (left!.meta.changes + back!.meta.changes > 0) return true;
+  }
   const [changed] = await db.batch([
     db
       .prepare(
@@ -24,14 +51,52 @@ export async function checkIn(db: D1Database, sessionId: number, memberId: strin
          WHERE session_id = ?1 AND member_id = ?3 AND status = 'booked' AND ${open}`,
       )
       .bind(sessionId, now.getTime() + CHECK_IN_EARLY, memberId, came ? 1 : 0, now.getTime()),
-    db
-      .prepare(
-        `UPDATE session SET nobody_came = 0
-         WHERE id = ? AND EXISTS (SELECT 1 FROM booking WHERE session_id = session.id AND came_at IS NOT NULL)`,
-      )
-      .bind(sessionId),
+    someoneCame(db, sessionId),
   ]);
   return changed!.meta.changes > 0;
+}
+
+export interface WalkIn {
+  id: string;
+  name: string;
+  /** What would have stopped them from booking it themselves, for staff to know. */
+  over: 'unpaid' | 'week-used' | null;
+}
+
+/** Checks in someone without a spot. Answers null if they have one, are the host, or it isn't time yet. */
+export async function addWalkIn(
+  db: D1Database,
+  sessionId: number,
+  memberId: string,
+  now: Date,
+): Promise<WalkIn | null> {
+  const values = [sessionId, now.getTime() + CHECK_IN_EARLY, memberId, now.getTime()];
+  // They count as reminded, because they're already there.
+  const [waited, added, , found] = await db.batch([
+    db
+      .prepare(
+        `UPDATE booking SET status = 'booked', walk_in = 1, came_at = ?4, reminded_at = ?4
+         WHERE session_id = ?1 AND member_id = ?3 AND status = 'waitlisted' AND ${open}`,
+      )
+      .bind(...values),
+    db
+      .prepare(
+        `INSERT INTO booking (session_id, member_id, status, created_at, came_at, reminded_at, walk_in)
+         SELECT s.id, m.id, 'booked', ?4, ?4, ?4, 1 FROM session s JOIN member m ON m.id = ?3
+         WHERE s.id = ?1 AND s.host_id IS NOT m.id AND ${open}
+         ON CONFLICT DO NOTHING`,
+      )
+      .bind(...values),
+    someoneCame(db, sessionId),
+    db
+      .prepare(
+        `SELECT m.id, u.name, CASE WHEN s.local_date > m.paid_through THEN 'unpaid'
+           WHEN NOT ${hasRoom('m.id', 's')} THEN 'week-used' END AS over
+         FROM session s JOIN member m ON m.id = ?2 JOIN auth_user u ON u.id = m.id WHERE s.id = ?1`,
+      )
+      .bind(sessionId, memberId),
+  ]);
+  return waited!.meta.changes + added!.meta.changes > 0 ? (found!.results[0] as WalkIn) : null;
 }
 
 export async function setNobodyCame(db: D1Database, sessionId: number, nobody: boolean, now: Date) {

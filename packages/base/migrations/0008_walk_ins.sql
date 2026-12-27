@@ -1,0 +1,1 @@
+ALTER TABLE `booking` ADD `walk_in` integer DEFAULT false NOT NULL;

@@ -57,6 +57,13 @@
       "when": 1798364075499,
       "tag": "0007_paid_through",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798409968993,
+      "tag": "0008_walk_ins",
+      "breakpoints": true
     }
   ]
 }

@@ -16,7 +16,7 @@ import modules from '#modules';
 import { useState } from 'react';
 import { data, Form, Link, useNavigation } from 'react-router';
 import { cancelTerms, longDate, weeksBetween } from '../../server/allowance';
-import { CHECK_IN_EARLY, checkIn, setNobodyCame } from '../../server/attendance';
+import { addWalkIn, CHECK_IN_EARLY, checkIn, setNobodyCame, type WalkIn } from '../../server/attendance';
 import { promotes, setCapacity } from '../../server/booking';
 import { appContext } from '../../server/context';
 import { tellCancelled, tellFeedback, tellMoved } from '../../server/notify';
@@ -24,7 +24,7 @@ import { FEEDBACK_DAYS, feedbackSchema, giveFeedback } from '../../server/report
 import { sessionTime, zoneName } from '../../server/time';
 import { isStaff, requireStaff, viewerContext } from '../../server/viewer';
 import { BookButton, Standing, useBooking } from '../booking';
-import { CheckIn } from '../check-in';
+import { CheckIn, type Other } from '../check-in';
 import { ListMotion } from '../list-motion';
 import { peopleAfter, type Person } from '../optimistic';
 import { pageTitle, useClub } from '../root';
@@ -41,6 +41,7 @@ interface Place {
   status: 'booked' | 'waitlisted';
   showOnLists: number;
   came: number;
+  walkIn: number;
 }
 
 export const meta: Route.MetaFunction = ({ loaderData, matches }) =>
@@ -83,7 +84,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const { results: places } = await d1
     .prepare(
       `SELECT b.key, b.member_id AS memberId, u.name, b.status, m.show_on_lists AS showOnLists,
-         b.came_at IS NOT NULL AS came
+         b.came_at IS NOT NULL AS came, b.walk_in AS walkIn
        FROM (SELECT *, row_number() OVER (ORDER BY id) AS key FROM booking WHERE session_id = ?) b
          JOIN auth_user u ON u.id = b.member_id JOIN member m ON m.id = b.member_id
        WHERE b.status <> 'cancelled' ORDER BY b.key`,
@@ -143,7 +144,13 @@ export async function loader({ context, params }: Route.LoaderArgs) {
         ? {
             people: places
               .filter(place => place.status === 'booked')
-              .map(({ memberId, name, came }) => ({ id: memberId, name, came: Boolean(came) })),
+              .map(({ memberId, name, came, walkIn }) => ({
+                id: memberId,
+                name,
+                came: Boolean(came),
+                walkIn: Boolean(walkIn),
+              })),
+            others: await withoutSpot(d1, row.id),
             nobody: Boolean(row.nobodyCame),
             started: row.startsAt <= now,
           }
@@ -154,7 +161,26 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   };
 }
 
-const answer = (part: { problem?: string; saved?: { promoted: number; offered: number }; thanked?: boolean }) => part;
+/** Everyone who could turn up without a spot. */
+async function withoutSpot(db: D1Database, sessionId: number) {
+  const { results } = await db
+    .prepare(
+      `SELECT m.id, u.name, u.email FROM member m JOIN auth_user u ON u.id = m.id
+       WHERE m.id NOT IN (SELECT member_id FROM booking WHERE session_id = ?1 AND status = 'booked')
+         AND m.id IS NOT (SELECT host_id FROM session WHERE id = ?1)
+       ORDER BY u.name COLLATE NOCASE`,
+    )
+    .bind(sessionId)
+    .all<Other>();
+  return results;
+}
+
+const answer = (part: {
+  problem?: string;
+  saved?: { promoted: number; offered: number };
+  thanked?: boolean;
+  walkIn?: WalkIn;
+}) => part;
 
 export async function action({ context, params, request }: Route.ActionArgs) {
   const app = context.get(appContext);
@@ -185,6 +211,10 @@ export async function action({ context, params, request }: Route.ActionArgs) {
     case 'check-in': {
       const done = await checkIn(app.d1, id, String(form.get('member')), form.get('came') === 'yes', now);
       return answer(done ? {} : { problem: 'They no longer have a spot.' });
+    }
+    case 'walk-in': {
+      const walkIn = await addWalkIn(app.d1, id, String(form.get('member')), now);
+      return answer(walkIn ? { walkIn } : { problem: 'They can’t be added. Reload the page and look again.' });
     }
     case 'nobody-came': {
       const done = await setNobodyCame(app.d1, id, form.get('nobody') === 'yes', now);

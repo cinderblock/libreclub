@@ -1,9 +1,9 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { checkIn, keptTrack, setNobodyCame } from '../server/attendance';
+import { addWalkIn, checkIn, keptTrack, setNobodyCame } from '../server/attendance';
 import { book } from '../server/booking';
 import { insights } from '../server/insights';
-import { addMembers, addSession, NOW } from './helpers';
+import { addMembers, addSession, NOW, statuses } from './helpers';
 
 const db = env.DB;
 const minutes = (n: number) => new Date(NOW.getTime() + n * 60_000);
@@ -37,6 +37,33 @@ describe('check-in', () => {
     // A slip of the finger, taken back.
     await checkIn(db, id, 'a', false, minutes(61));
     expect(await totals()).toMatchObject({ expected: 0, missed: 0 });
+  });
+
+  it('checks in people who didn’t book, even past the last spot, and can take it back', async () => {
+    await addMembers('extra', 'host');
+    await db.prepare(`UPDATE session SET host_id = 'host' WHERE id = ?`).bind(id).run();
+    expect(await addWalkIn(db, id, 'extra', minutes(29))).toBe(null);
+    expect(await addWalkIn(db, id, 'extra', minutes(60))).toEqual({ id: 'extra', name: 'extra', over: null });
+    for (const who of ['extra', 'a', 'host', 'nobody']) expect(await addWalkIn(db, id, who, minutes(61))).toBe(null);
+    expect(await addWalkIn(db, id, 'waiting', minutes(61))).toEqual({ id: 'waiting', name: 'waiting', over: null });
+    expect(await statuses(id)).toEqual({ a: 'booked', b: 'booked', waiting: 'booked', extra: 'booked' });
+    // Neither of the two who booked came, and the two who did were never expected.
+    const { totals } = await insights(db, 'America/Los_Angeles', 4, minutes(48 * 60));
+    expect(totals).toMatchObject({ booked: 4, expected: 2, missed: 2 });
+
+    expect(await checkIn(db, id, 'extra', false, minutes(62))).toBe(true);
+    expect(await checkIn(db, id, 'waiting', false, minutes(62))).toBe(true);
+    expect(await statuses(id)).toEqual({ a: 'booked', b: 'booked', waiting: 'waitlisted' });
+    expect(await tracked()).toBe(0);
+  });
+
+  it('lets staff know when someone couldn’t have booked it', async () => {
+    await addMembers('late', 'busy');
+    await db.prepare(`UPDATE member SET paid_through = '2026-05-31' WHERE id = 'late'`).run();
+    await db.prepare(`UPDATE member SET weekly_limit = 1 WHERE id = 'busy'`).run();
+    await book(db, await addSession(5), 'busy', NOW);
+    expect(await addWalkIn(db, id, 'late', minutes(60))).toEqual({ id: 'late', name: 'late', over: 'unpaid' });
+    expect(await addWalkIn(db, id, 'busy', minutes(60))).toEqual({ id: 'busy', name: 'busy', over: 'week-used' });
   });
 
   it('can say that nobody came, until someone did', async () => {

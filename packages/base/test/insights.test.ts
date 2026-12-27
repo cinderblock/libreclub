@@ -26,6 +26,7 @@ function weekly(title: string, time: string, weekday: number, change: Partial<He
       waiting: 0,
       late: 0,
       came: null,
+      walkIns: 0,
       current: 1,
       ...change,
     };

@@ -65,3 +65,20 @@ test('a coach checks people in, and can take it back', async ({ page }) => {
   await person.click();
   await expect(count).toHaveText(before);
 });
+
+test('a coach checks in someone who didn’t book, and can take it back', async ({ page }) => {
+  await lookAround(page, 'a coach');
+  await page.goto('/schedule?back=1');
+  const past = page.locator('.mantine-Card-root').filter({ hasText: /\d+ came/ });
+  await page.goto((await past.first().getByRole('link').first().getAttribute('href'))!);
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('combobox', { name: 'Someone who didn’t book' }).fill('Morgan');
+  await page.getByRole('option', { name: 'Morgan Reyes' }).click();
+  await expect(page.getByText(/^Checked in Morgan\sReyes\./)).toBeVisible();
+  const person = page.getByRole('checkbox', { name: /^Morgan\sReyes \(didn’t book\)$/ });
+  await expect(person).toBeChecked();
+  await shot(page, 'walk-in');
+  await person.click();
+  await expect(person).toHaveCount(0);
+  await expect(page.getByText(/^Checked in/)).toHaveCount(0);
+});
