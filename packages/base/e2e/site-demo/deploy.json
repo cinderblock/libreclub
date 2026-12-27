@@ -1,5 +1,6 @@
 {
   "worker": "never-deployed",
   "database": { "name": "never-deployed", "id": "00000000-0000-4000-8000-000000000000" },
+  "website": true,
   "origin": "https://club.example"
 }

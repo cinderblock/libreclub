@@ -4,7 +4,7 @@ import { reactRouter } from '@react-router/dev/vite';
 import { defineConfig, type Plugin } from 'vite';
 import { imagetools } from 'vite-imagetools';
 import { mantineStyles } from './mantine-styles.ts';
-import { moduleFile, moduleNames } from './modules.ts';
+import { hasStaticHome, moduleFile, moduleNames } from './modules.ts';
 
 // Another demo's folder, which may be outside this repo. See demo/index.ts.
 const demoDir = process.env.DEMO_DIR && path.resolve(import.meta.dirname, process.env.DEMO_DIR);
@@ -23,8 +23,9 @@ const chosenModules = (names: string[]): Plugin => ({
 
 export default defineConfig(({ mode }) => {
   const modules = moduleNames(mode);
-  // React Router reads app/routes.ts by itself, without this file's settings, but in the same process.
+  // React Router reads its own files by itself, without this one's settings, but in the same process.
   process.env.MODULES = modules.join(',');
+  process.env.STATIC_HOME = hasStaticHome(mode) ? 'yes' : '';
   return {
     // Servers running side by side would keep discarding a shared cache. Tests name theirs: see e2e/serve.ts.
     cacheDir: ['node_modules/.vite', process.env.CACHE_NAME ?? modules, demoDir ? 'other-demo' : []].flat().join('-'),

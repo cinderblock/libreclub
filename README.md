@@ -47,7 +47,7 @@ Open http://localhost:5290 and sign in as `OWNER_EMAIL`. Emails aren't sent in d
 
 Set `"demo": true` in `CLUB` to let anyone look around as a member, a coach, or the owner without signing in. The sample data resets every night, and no email is sent. Demo mode refuses to reset a database that holds a real club. To try it locally, copy `.dev.vars.demo` over `.dev.vars` and use a new database.
 
-The sample club is in `packages/base/demo`. Set `DEMO_DIR` to use another folder, which can also give the demo a public home page. `packages/base/e2e/site-demo` is an example.
+The sample club is in `packages/base/demo`. Set `DEMO_DIR` to use another folder, which can also give the demo a public home page (with `"website": true` in `deploy.json`, it's made once, by the build). `packages/base/e2e/site-demo` is an example.
 
 ## Checks
 

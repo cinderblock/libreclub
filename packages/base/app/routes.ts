@@ -13,6 +13,7 @@ const moduleRoutes = await Promise.all(
 
 export default [
   index('routes/home.tsx'),
+  route('upcoming', 'routes/upcoming.ts'),
   route('health', 'routes/health.ts'),
   route('images/:key', 'routes/image.ts'),
   route('app-icon', 'routes/app-icon.ts'),

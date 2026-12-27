@@ -1,13 +1,15 @@
 /**
  * Starts the app on a fresh, throwaway database, and logs to a file so tests can find the emails it sends.
- * Usage: serve.ts <mode> <port> [name], where the mode picks a `.dev.vars.<mode>` file, and the name keeps two
- * sites in one mode apart.
+ * Usage: serve.ts <mode> <port> [name] [--built], where the mode picks a `.dev.vars.<mode>` file, and the name keeps
+ * two sites in one mode apart. `--built` builds the app and serves that, as it would be deployed.
  */
 import { execSync, spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
+import { parseArgs } from 'node:util';
 
-const [mode, port, name = mode] = process.argv.slice(2);
+const { values, positionals } = parseArgs({ options: { built: { type: 'boolean' } }, allowPositionals: true });
+const [mode, port, name = mode] = positionals;
 const run = path.join(import.meta.dirname, '.run', name!);
 const state = path.join(run, 'state');
 rmSync(run, { recursive: true, force: true });
@@ -15,9 +17,12 @@ mkdirSync(run, { recursive: true });
 execSync(`node migrate.ts ${mode} --persist-to "${state}"`, { stdio: 'inherit' });
 
 const log = createWriteStream(path.join(run, 'dev.log'));
-const server = spawn(`npx react-router dev --mode ${mode} --port ${port}`, {
+const env = { ...process.env, STATE_DIR: state, CACHE_NAME: name };
+if (values.built) execSync(`npx react-router build --mode ${mode}`, { stdio: 'inherit', env });
+const start = values.built ? 'vite preview' : 'react-router dev';
+const server = spawn(`npx ${start} --mode ${mode} --port ${port}`, {
   shell: true,
-  env: { ...process.env, STATE_DIR: state, CACHE_NAME: name },
+  env,
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 server.stdout.pipe(log);

@@ -225,7 +225,7 @@
   border-top: 1px solid var(--mantine-color-default-border);
 }
 
-.page section .sessions a {
+.page section .sessions :is(a, div) {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 0 1rem;
@@ -244,6 +244,13 @@
 .sessions strong {
   grid-column: 1 / -1;
   color: var(--mantine-color-anchor);
+}
+
+.loading h3,
+.loading strong {
+  width: 60%;
+  background: var(--mantine-color-default-border);
+  border-radius: 0.25rem;
 }
 
 .full {

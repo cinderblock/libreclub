@@ -27,7 +27,7 @@ export default defineConfig({
       ...server,
     },
     {
-      command: 'node e2e/serve.ts demo 5295 site',
+      command: 'node e2e/serve.ts demo 5295 site --built',
       env: { DEMO_DIR: 'e2e/site-demo' },
       url: 'http://localhost:5295/health',
       ...server,

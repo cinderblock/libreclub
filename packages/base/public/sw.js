@@ -5,8 +5,16 @@
 const OFFLINE = '/offline.html';
 const CACHE = 'offline-1';
 
+/** Deployed, the page's address redirects, and browsers refuse to show a page that did. So this stores a copy. */
+async function storeOffline() {
+  const page = await fetch(OFFLINE, { cache: 'reload' });
+  if (!page.ok) throw new Error(`The offline page answered ${page.status}`);
+  const cache = await caches.open(CACHE);
+  await cache.put(OFFLINE, new Response(await page.blob()));
+}
+
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.add(new Request(OFFLINE, { cache: 'reload' }))));
+  event.waitUntil(storeOffline());
   self.skipWaiting();
 });
 

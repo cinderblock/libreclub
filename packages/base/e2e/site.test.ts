@@ -7,6 +7,11 @@ test('a stranger reads the home page, then finds a session to book', async ({ pa
   for (const name of ['About', 'How it works', 'Coming up', 'Prices', 'Photos', 'Visit'])
     await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
   await expect(page.getByRole('link', { name: '(555) 555-0100' })).toHaveAttribute('href', 'tel:5555550100');
+  // The page is a file made when the site was built, and only the schedule is fetched.
+  const html = await (await request.get('/')).text();
+  expect(html).toContain('Climb with friends');
+  expect(html).not.toContain('Evening Wall');
+  await expect(page.getByRole('link', { name: 'Evening Wall' })).toHaveCount(3);
   // It says whose site it isn't, and stays out of search results.
   await expect(page.getByText('This is an unofficial demo, not the real Example Climbing website.')).toBeVisible();
   await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, nofollow');
@@ -52,4 +57,23 @@ test('a stranger reads the home page, then finds a session to book', async ({ pa
   await page.getByRole('link', { name: 'Example Climbing', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Climb with friends' })).toBeVisible();
   expect((await request.get('/schedule', { maxRedirects: 0 })).status()).toBe(302);
+});
+
+test('the home page still works when the schedule doesn’t load', async ({ page }) => {
+  await page.route('**/upcoming', route => route.abort());
+  await page.goto('/');
+  await expect(page.getByText('The next climbs didn’t load. Try the full schedule.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'See the full schedule' })).toBeVisible();
+});
+
+test('without a connection, the deployed site says so', async ({ page, context }) => {
+  await page.goto('/sign-in');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller)
+      await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve));
+  });
+  await context.setOffline(true);
+  await page.goto('/schedule');
+  await expect(page.getByRole('heading')).toHaveText('No connection');
 });
