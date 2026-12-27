@@ -1,11 +1,12 @@
 import { Anchor, Alert, Button, Card, Group, Stack, Switch, Text, TextInput, Title } from '@mantine/core';
 import { desc, eq } from 'drizzle-orm';
 import { useState } from 'react';
+import modules from '#modules';
 import { data, Form, Link, useNavigation, useRevalidator } from 'react-router';
 import { z } from 'zod';
 import { cancelTerms, longDate, weeksBetween } from '../../server/allowance';
 import { appContext } from '../../server/context';
-import { noticeKinds, reminderTimes, type NoticeKind } from '../../server/notices';
+import { noticeKinds, reminderTimes, type NoticeRule } from '../../server/notices';
 import { FEEDBACK_DAYS } from '../../server/reports';
 import { authPasskey, authUser, member, noticeChoice } from '../../server/schema';
 import { clubToday } from '../../server/schedule';
@@ -23,13 +24,16 @@ export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Me'
 
 /** The kinds of notice this person can get. */
 const kindsFor = (viewer: Viewer) =>
-  (Object.keys(noticeKinds) as NoticeKind[]).filter(kind => {
-    const audience = noticeKinds[kind].for;
+  [
+    ...Object.entries<NoticeRule & { label?: string }>(noticeKinds),
+    ...modules.flatMap(module => Object.entries(module.notices ?? {})),
+  ].filter(([, { for: audience }]) => {
     return audience === 'member' || (audience === 'staff' ? isStaff(viewer) : viewer.role === 'owner');
   });
 
 export async function loader({ context }: Route.LoaderArgs) {
-  const { club, d1, db, push } = context.get(appContext);
+  const app = context.get(appContext);
+  const { club, d1, db, push } = app;
   const viewer = context.get(viewerContext);
   const passkeys = await db
     .select({ id: authPasskey.id, name: authPasskey.name, createdAt: authPasskey.createdAt })
@@ -69,12 +73,15 @@ export async function loader({ context }: Route.LoaderArgs) {
   const today = clubToday(club.timeZone, new Date(now));
   const added = new Intl.DateTimeFormat('en-US', { timeZone: club.timeZone, dateStyle: 'medium' });
   const { name, email, showOnLists, reminderMinutes } = viewer;
+  const entries = await Promise.all(
+    modules.map(module => module.scheduleEntries?.(app, viewer, today, '9999-12-31') ?? []),
+  );
   return {
     viewer: { name, email, showOnLists, reminderMinutes },
     pushKey: (await push?.publicKey()) ?? null,
-    choices: kindsFor(viewer).map(kind => {
-      const { push = true, email = noticeKinds[kind].email } = chosen.find(row => row.kind === kind) ?? {};
-      return { kind, push, email };
+    choices: kindsFor(viewer).map(([kind, { email: emailed, label }]) => {
+      const { push = true, email = emailed } = chosen.find(row => row.kind === kind) ?? {};
+      return { kind, label, push, email };
     }),
     past: past.map(({ id, title, startsAt, endsAt }) => ({
       id,
@@ -89,6 +96,13 @@ export async function loader({ context }: Route.LoaderArgs) {
     allowance: await weeksBetween(d1, viewer, today, today),
     paidThrough: viewer.paidThrough && longDate(viewer.paidThrough),
     cancelHours: club.cancelHours,
+    entries: entries
+      .flat()
+      .filter(entry => entry.endsAt > now)
+      .map(entry => ({
+        ...entry,
+        ...sessionTime(new Date(entry.startsAt), new Date(entry.endsAt), club.timeZone),
+      })),
     upcoming: results.map(row => ({
       ...row,
       ...cancelTerms(viewer, club, row, now),
@@ -106,7 +120,7 @@ export async function action({ context, request }: Route.ActionArgs) {
   const form = await request.formData();
 
   if (form.get('intent') === 'notice') {
-    const kind = kindsFor(viewer).find(each => each === form.get('kind'));
+    const [kind] = kindsFor(viewer).find(([each]) => each === form.get('kind')) ?? [];
     if (!kind) throw data('Bad request', { status: 400 });
     const choice = { push: form.has('push'), email: form.has('email') };
     await db
@@ -209,7 +223,8 @@ function Passkeys({ passkeys }: { passkeys: Route.ComponentProps['loaderData']['
 }
 
 export default function Me({ loaderData, actionData }: Route.ComponentProps) {
-  const { viewer, passkeys, upcoming, past, choices, pushKey, allowance, cancelHours, paidThrough } = loaderData;
+  const { viewer, passkeys, upcoming, entries, past, choices, pushKey, allowance, cancelHours, paidThrough } =
+    loaderData;
   const [week] = useWeeks(allowance, []);
   const { words, demo } = useClub();
   const busy = useNavigation().state !== 'idle';
@@ -227,7 +242,7 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
         <Title order={2} size="h4">
           Your {words.session.many}
         </Title>
-        {upcoming.length === 0 && <Text>Nothing booked.</Text>}
+        {upcoming.length + entries.length === 0 && <Text>Nothing booked.</Text>}
         {upcoming.map(row => (
           <Card key={row.id} withBorder padding="sm">
             <Anchor fw={600} component={Link} to={`/sessions/${row.id}`}>
@@ -240,6 +255,21 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
             {row.status === 'booked' && row.cancelBy && (
               <Text size="sm" c="dimmed">
                 {row.late ? 'Cancelling now still counts' : `Cancel by ${unbroken(row.cancelBy)}`}
+              </Text>
+            )}
+          </Card>
+        ))}
+        {entries.map(entry => (
+          <Card key={entry.key} withBorder padding="sm">
+            <Anchor fw={600} component={Link} to={entry.to}>
+              {entry.title}
+            </Anchor>
+            <Text size="sm">
+              {entry.day}, {entry.start} · {unbroken(entry.detail)}
+            </Text>
+            {entry.note && (
+              <Text size="sm" c="dimmed">
+                {entry.note}
               </Text>
             )}
           </Card>

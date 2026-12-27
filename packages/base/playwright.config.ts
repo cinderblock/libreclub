@@ -3,6 +3,12 @@ import { defineConfig, devices } from '@playwright/test';
 /** A busy machine can take minutes to start all of them. */
 const server = { reuseExistingServer: false, timeout: 240_000 };
 
+/** The demo limits how much each visitor changes in a minute, so the tests that share it are different visitors. */
+const sharedDemo = (visitor: number) => ({
+  baseURL: 'http://localhost:5296',
+  extraHTTPHeaders: { 'cf-connecting-ip': `192.0.2.${visitor}` },
+});
+
 export default defineConfig({
   testDir: 'e2e',
   // Each file is one story told in order, against its own server and database.
@@ -15,10 +21,17 @@ export default defineConfig({
     { name: 'club', testMatch: 'club.test.ts', use: { baseURL: 'http://localhost:5291' } },
     { name: 'demo', testMatch: 'demo.test.ts', use: { baseURL: 'http://localhost:5292' } },
     // On the demo too, which includes every module. Its own server, because the tests change things.
-    { name: 'gym', testDir: '../gym/e2e', use: { baseURL: 'http://localhost:5296' } },
+    { name: 'gym', testDir: '../gym/e2e', use: sharedDemo(1) },
     // These two can share that server, because neither depends on what the other changes.
-    { name: 'staff', testMatch: 'staff.test.ts', use: { baseURL: 'http://localhost:5296' } },
-    { name: 'calendar', testMatch: 'calendar.test.ts', use: { baseURL: 'http://localhost:5296' } },
+    { name: 'staff', testMatch: 'staff.test.ts', use: sharedDemo(2) },
+    { name: 'calendar', testMatch: 'calendar.test.ts', use: sharedDemo(3) },
+    // After the calendar's, because what it books shows up there.
+    {
+      name: 'training',
+      testDir: '../training/e2e',
+      dependencies: ['calendar'],
+      use: sharedDemo(4),
+    },
     { name: 'site', testMatch: 'site.test.ts', use: { baseURL: 'http://localhost:5295' } },
   ],
   webServer: [

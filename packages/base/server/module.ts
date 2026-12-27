@@ -1,8 +1,24 @@
 import type { App } from './context';
+import type { NoticeRule } from './notices';
+import type { Viewer } from './viewer';
 
 export interface ModuleLink {
   to: string;
   label: string;
+}
+
+/** Something of the viewer's own that isn't a session, to show among them on the schedule. */
+export interface ScheduleEntry {
+  key: string;
+  title: string;
+  /** Such as who it's with. */
+  detail: string;
+  /** Anything they should know or do, such as that it isn't confirmed. */
+  note?: string;
+  to: string;
+  localDate: string;
+  startsAt: number;
+  endsAt: number;
 }
 
 /**
@@ -20,11 +36,17 @@ export interface Module {
   manageMenu: ModuleLink[];
   /** What to show on a session's page. */
   sessionLinks(app: App, session: { localDate: string }): Promise<ModuleLink[]>;
+  /** Buttons at the top of the schedule. */
+  scheduleLinks?(app: App, viewer: Viewer): Promise<ModuleLink[]>;
+  /** What the viewer has between two club-local dates, without the second. */
+  scheduleEntries?(app: App, viewer: Viewer, from: string, until: string): Promise<ScheduleEntry[]>;
+  /** The kinds of notice it sends, with what each is called where people choose how to get them. */
+  notices?: Record<string, NoticeRule & { label: string }>;
   /** How a demo's nightly reset clears and refills this module's tables. */
   demo: {
     /** Runs before the base's tables are emptied. */
     clear(db: D1Database): D1PreparedStatement[];
     /** Runs after the base's tables are filled. `visitor` is who a demo visitor looks around as. */
-    fill(db: D1Database, about: { today: string; now: Date; visitor: string }): D1PreparedStatement[];
+    fill(db: D1Database, about: { today: string; now: Date; timeZone: string; visitor: string }): D1PreparedStatement[];
   };
 }

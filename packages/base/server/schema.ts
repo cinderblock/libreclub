@@ -2,7 +2,6 @@ import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import type { ClubSettings } from './config';
 import type { Website } from './site';
-import type { NoticeKind } from './notices';
 
 const now = sql`(unixepoch() * 1000)`;
 const timestamp = (name: string) => integer(name, { mode: 'timestamp_ms' });
@@ -255,7 +254,8 @@ export const noticeChoice = sqliteTable(
     memberId: text('member_id')
       .notNull()
       .references(() => member.id, { onDelete: 'cascade' }),
-    kind: text().$type<NoticeKind>().notNull(),
+    /** One of `noticeKinds`, or a module's. */
+    kind: text().notNull(),
     push: integer({ mode: 'boolean' }).notNull(),
     email: integer({ mode: 'boolean' }).notNull(),
   },

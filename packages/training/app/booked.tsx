@@ -1,0 +1,122 @@
+import { Alert, Button, Card, Group, Stack, Text } from '@mantine/core';
+import { unbroken } from '@libreclub/base/app/words';
+import { sessionTime } from '@libreclub/base/server/time';
+import { useState } from 'react';
+import { useFetcher } from 'react-router';
+import type { Booked } from '../server/training';
+
+export interface Shown extends Pick<Booked, 'id' | 'coach' | 'member' | 'people' | 'note' | 'status'> {
+  day: string;
+  start: string;
+  end: string;
+}
+
+export const toShown = (row: Booked, timeZone: string): Shown => ({
+  id: row.id,
+  coach: row.coach,
+  member: row.member,
+  people: row.people,
+  note: row.note,
+  status: row.status,
+  ...sessionTime(new Date(row.startsAt), new Date(row.endsAt), timeZone),
+});
+
+export const readId = (value: FormDataEntryValue | null) => {
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 ? id : undefined;
+};
+
+export interface Answer {
+  problem?: string;
+}
+
+/** One time that's booked or asked for, with what its reader can do about it. */
+export function BookedCard({ row, giving, others = false }: { row: Shown; giving: boolean; others?: boolean }) {
+  const fetcher = useFetcher<Answer>();
+  const [sure, setSure] = useState(false);
+  const asked = row.status === 'asked';
+  const answering = giving && asked && !others;
+  const sending = fetcher.state === 'idle' ? null : fetcher.formData?.get('intent');
+  const name = giving ? row.member : row.coach;
+  const about = `${name}, ${row.day} at ${row.start}`;
+  return (
+    <Card withBorder padding="sm" component="section" aria-label={about}>
+      <Text fw={600}>
+        {row.day}, {unbroken(row.start)}
+      </Text>
+      <Text size="sm">
+        {others ? `${unbroken(row.coach)} with ${unbroken(row.member)}` : `With ${unbroken(name)}`} · Until{' '}
+        {unbroken(row.end)}
+        {row.people > 1 && ` · ${unbroken(`${row.people} people`)}`}
+      </Text>
+      {row.note && (
+        <Text size="sm" c="dimmed" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+          {giving ? '' : 'You wrote: '}“{row.note}”
+        </Text>
+      )}
+      {asked && !answering && (
+        <Text size="sm" fw={600}>
+          {others ? 'Not answered yet' : `Waiting for ${unbroken(name)} to confirm`}
+        </Text>
+      )}
+      {!others && (
+        <fetcher.Form method="post">
+          <input type="hidden" name="id" value={row.id} />
+          <Group gap="xs" mt="xs">
+            {answering ? (
+              <>
+                <Button
+                  type="submit"
+                  name="intent"
+                  value="accept"
+                  loading={sending === 'accept'}
+                  aria-label={`Confirm ${about}`}
+                >
+                  Confirm
+                </Button>
+                <Button
+                  type="submit"
+                  name="intent"
+                  value="decline"
+                  variant="default"
+                  loading={sending === 'decline'}
+                  aria-label={`Decline ${about}`}
+                >
+                  Decline
+                </Button>
+              </>
+            ) : sure ? (
+              <>
+                <Button type="submit" name="intent" value="cancel" color="red" loading={sending === 'cancel'}>
+                  Yes, cancel it
+                </Button>
+                <Button variant="default" onClick={() => setSure(false)}>
+                  Keep it
+                </Button>
+              </>
+            ) : (
+              <Button variant="light" color="red" onClick={() => setSure(true)} aria-label={`Cancel ${about}`}>
+                Cancel
+              </Button>
+            )}
+          </Group>
+        </fetcher.Form>
+      )}
+      {fetcher.data?.problem && fetcher.state === 'idle' && (
+        <Alert color="red" role="alert" mt="xs">
+          {fetcher.data.problem}
+        </Alert>
+      )}
+    </Card>
+  );
+}
+
+export function BookedList({ rows, giving, others }: { rows: Shown[]; giving: boolean; others?: boolean }) {
+  return (
+    <Stack gap="xs">
+      {rows.map(row => (
+        <BookedCard key={row.id} row={row} giving={giving} others={others} />
+      ))}
+    </Stack>
+  );
+}

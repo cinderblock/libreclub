@@ -13,7 +13,13 @@
           {
             "patterns": [
               {
-                "group": ["@libreclub/*", "../../gym/**", "../../../gym/**"],
+                "group": [
+                  "@libreclub/*",
+                  "../../gym/**",
+                  "../../../gym/**",
+                  "../../training/**",
+                  "../../../training/**"
+                ],
                 "message": "The base must not know about any module."
               }
             ]

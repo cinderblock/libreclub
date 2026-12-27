@@ -12,9 +12,9 @@
   "scripts": {
     "dev": "bun run --cwd packages/base dev",
     "build": "bun run --cwd packages/base build",
-    "build:modules": "MODULES=gym bun run --cwd packages/base build",
-    "typecheck": "bun run --cwd packages/base typecheck && bun run --cwd packages/gym typecheck",
-    "test": "bun run --cwd packages/base test && bun run --cwd packages/gym test",
+    "build:modules": "MODULES=gym,training bun run --cwd packages/base build",
+    "typecheck": "bun run --cwd packages/base typecheck && bun run --cwd packages/gym typecheck && bun run --cwd packages/training typecheck",
+    "test": "bun run --cwd packages/base test && bun run --cwd packages/gym test && bun run --cwd packages/training test",
     "lint": "oxlint",
     "format": "prettier --write .",
     "check": "prettier --check . && bun run lint && bun run typecheck && bun run test && bun run build && bun run build:modules"

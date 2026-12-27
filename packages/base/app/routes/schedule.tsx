@@ -1,10 +1,12 @@
 import { Anchor, Badge, Button, Card, Group, SegmentedControl, Stack, Text, Title } from '@mantine/core';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { data, isRouteErrorResponse, Link, useNavigate, useNavigation } from 'react-router';
+import modules from '#modules';
 import { cancelTerms, longDate, weekOf, weeksBetween, type CancelTerms } from '../../server/allowance';
 import { CHECK_IN_EARLY, keptTrack } from '../../server/attendance';
 import { beforeCancelling, book, cancelBooking, promotes, reachedMinimum, type BookResult } from '../../server/booking';
 import { appContext, type App } from '../../server/context';
+import type { ScheduleEntry } from '../../server/module';
 import { tellMinimum, tellMoved } from '../../server/notify';
 import { closedWeekdays, clubToday, DAYS_AHEAD, planned } from '../../server/schedule';
 import { minutesOf, sessionTime, zoneName } from '../../server/time';
@@ -65,6 +67,14 @@ interface Later {
   opens: string;
 }
 
+/** The viewer's own, from a module. */
+interface Entry extends ScheduleEntry {
+  start: string;
+  end: string;
+  minutes: number;
+  ended: boolean;
+}
+
 interface Day {
   date: string;
   /** For the list, such as "Monday, December 28". */
@@ -74,6 +84,7 @@ interface Day {
   when: 'past' | 'today' | 'future';
   sessions: Listed[];
   later: Later[];
+  entries: Entry[];
 }
 
 const views = ['calendar', 'compact', 'list'] as const;
@@ -109,7 +120,8 @@ export { shouldRevalidate } from '../optimistic';
 export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Schedule');
 
 export async function loader({ context, request }: Route.LoaderArgs) {
-  const { club, d1 } = context.get(appContext);
+  const app = context.get(appContext);
+  const { club, d1 } = app;
   const viewer = context.get(viewerContext);
   const now = new Date();
   const today = clubToday(club.timeZone, now);
@@ -158,6 +170,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
           when: date < today ? 'past' : date === today ? 'today' : 'future',
           sessions: [],
           later: [],
+          entries: [],
         };
       }),
     };
@@ -199,6 +212,20 @@ export async function loader({ context, request }: Route.LoaderArgs) {
       opens: monthDay.format(new Date(opens)),
     });
   }
+  const [links, entries] = await Promise.all([
+    Promise.all(modules.map(module => module.scheduleLinks?.(app, viewer) ?? [])),
+    Promise.all(modules.map(module => module.scheduleEntries?.(app, viewer, first.toString(), until) ?? [])),
+  ]);
+  for (const entry of entries.flat()) {
+    const { start, end } = sessionTime(new Date(entry.startsAt), new Date(entry.endsAt), club.timeZone);
+    days.get(entry.localDate)!.entries.push({
+      ...entry,
+      start,
+      end,
+      minutes: minutesOf(entry.startsAt, club.timeZone),
+      ended: entry.endsAt <= now.getTime(),
+    });
+  }
   const cookies = (request.headers.get('cookie') ?? '').split(/;\s*/);
   const view = views.find(name => cookies.includes(`${VIEW_COOKIE}=${name}`)) ?? 'calendar';
   const lastDay = Temporal.PlainDate.from(until).subtract({ days: 1 }).toString();
@@ -210,6 +237,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
       : null;
   return {
     weeks,
+    links: links.flat(),
     back,
     earlier: Boolean(earlier),
     more: more && ahead < MOST_WEEKS,
@@ -455,10 +483,24 @@ function LaterCard({ session }: { session: Later }) {
   );
 }
 
-/** Whether nothing is still to come on it. */
-const isOver = (day: Day) => day.later.length === 0 && day.sessions.every(session => session.ended);
+function EntryCard({ entry }: { entry: Entry }) {
+  return (
+    <Card withBorder className={`${styles.card} ${styles.entry}`} data-ended={entry.ended || undefined}>
+      <div className={styles.about}>
+        <Anchor fw={600} component={Link} to={entry.to}>
+          {entry.title}
+        </Anchor>
+        <Times start={entry.start} end={entry.end} host={entry.detail} />
+        {entry.note && !entry.ended && <Text size="sm">{entry.note}</Text>}
+      </div>
+    </Card>
+  );
+}
 
-const isEmpty = (day: Day) => day.later.length === 0 && day.sessions.length === 0;
+/** Whether nothing is still to come on it. */
+const isOver = (day: Day) => day.later.length === 0 && [...day.sessions, ...day.entries].every(({ ended }) => ended);
+
+const isEmpty = (day: Day) => day.later.length + day.sessions.length + day.entries.length === 0;
 
 interface DayProps {
   day: Day;
@@ -493,10 +535,14 @@ function DaySection({ day, column, times, shown, narrow, staff }: DayProps) {
       {times.map((minutes, i) => {
         const sessions = day.sessions.filter(session => session.minutes === minutes);
         const later = day.later.filter(session => session.minutes === minutes);
-        if (!sessions.length && !later.length) return null;
+        const entries = day.entries.filter(entry => entry.minutes === minutes);
+        if (sessions.length + later.length + entries.length === 0) return null;
         return (
           // After the row with the day's name.
           <div key={minutes} className={styles.slot} style={{ gridRow: i + 2 }}>
+            {entries.map(entry => (
+              <EntryCard key={entry.key} entry={entry} />
+            ))}
             {sessions.map(session => (
               <SessionCard
                 key={session.id}
@@ -529,8 +575,9 @@ function NothingLeft({ days, past }: { days: Day[]; past: boolean }) {
 }
 
 export default function Schedule({ loaderData }: Route.ComponentProps) {
-  const { weeks, back, earlier, more, closed, staff, zone, allowance, cancelHours, weeksAhead }: Loaded = loaderData;
+  const { weeks, links, back, earlier, more, staff, zone, allowance, cancelHours, weeksAhead }: Loaded = loaderData;
   const { paidThrough, failed = false }: Loaded = loaderData;
+  const closed = loaderData.closed.filter(day => weeks.every(week => week.days[day - 1]!.entries.length === 0));
   const unpaid = (date: string) => paidThrough !== null && date > paidThrough.date;
   const { words } = useClub();
   const [view, setView] = useState<View>(loaderData.view);
@@ -547,7 +594,7 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
   const lookBack = useLookBack(back);
   const limitFor = (date: string) => limits.find(week => week.first <= date && date <= week.last);
   const bookable = new Set(allowance.filter(week => week.bookable).map(week => week.first));
-  const empty = !more && weeks.every(week => week.days.every(day => !day.sessions.length && !day.later.length));
+  const empty = !more && weeks.every(week => week.days.every(isEmpty));
 
   function choose(next: View) {
     setView(next);
@@ -569,6 +616,11 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
             </Anchor>
           </Text>
         </div>
+        {links.map(({ to, label }) => (
+          <Button key={to} component={Link} to={to} variant="light" className={styles.link}>
+            {label}
+          </Button>
+        ))}
         <Group className={styles.views} gap="sm">
           {closed.length > 0 && view !== 'list' && (
             <Button
@@ -609,7 +661,9 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
         <div className={styles.weeks} ref={lookBack} data-past={back > 0 || undefined}>
           {weeks.map(({ first, range, days }, i) => {
             const times = [
-              ...new Set(days.flatMap(day => [...day.sessions, ...day.later]).map(session => session.minutes)),
+              ...new Set(
+                days.flatMap(day => [...day.sessions, ...day.later, ...day.entries]).map(({ minutes }) => minutes),
+              ),
             ].sort((a, b) => a - b);
             // Where the member can't book, or can't yet. The bars stop there, so another one says why.
             const stops = days.findIndex(day => {

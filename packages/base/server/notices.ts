@@ -1,4 +1,10 @@
-/** Every kind of notice the club sends, who can get it, and whether it's emailed unless they choose otherwise. */
+export interface NoticeRule {
+  for: 'member' | 'staff' | 'owner';
+  /** Whether it's emailed unless they choose otherwise. */
+  email: boolean;
+}
+
+/** Every kind of notice the club sends. A module can add its own. */
 export const noticeKinds = {
   promoted: { for: 'member', email: true },
   offered: { for: 'member', email: true },
@@ -8,7 +14,7 @@ export const noticeKinds = {
   minimum: { for: 'staff', email: false },
   feedback: { for: 'staff', email: true },
   problem: { for: 'owner', email: true },
-} as const satisfies Record<string, { for: 'member' | 'staff' | 'owner'; email: boolean }>;
+} as const satisfies Record<string, NoticeRule>;
 
 export type NoticeKind = keyof typeof noticeKinds;
 

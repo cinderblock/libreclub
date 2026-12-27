@@ -29,9 +29,9 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 
 ### Modules
 
-- A module is a package next to the base: a typed object (`server/module.ts`), a list of routes, and its own migrations. It adds tables, pages, menu links, links on a session's page, and demo data. Module tables may reference base tables, never the reverse. Notification types and importers can be added to the type when a module needs them.
+- A module is a package next to the base: a typed object (`server/module.ts`), a list of routes, and its own migrations. It adds tables, pages, menu links, links on a session's page, buttons and the viewer's own items on the schedule, kinds of notice, and demo data. Module tables may reference base tables, never the reverse. Importers can be added to the type when a module needs them.
 - Modules are chosen at build time: `MODULES`, or `modules` in a demo's `deploy.json`. The build turns the import `#modules` into that list. Each module keeps its own list of applied migrations, so a club can add one at any time. No third-party plugins, runtime loading, or stable public API until a second real module exists.
-- Out of scope for the base: one-on-one appointments, and room or equipment rental.
+- Out of scope for the base: one-on-one appointments (the training module has those), and room or equipment rental.
 
 ## Club website
 
@@ -123,6 +123,19 @@ Cameron's yes (2026-12-27): coaches tap who showed up, which makes no-shows know
 - **No-shows count only when someone kept track:** at least one person checked in, or staff pressed "Nobody came" (`keptTrack` in `server/attendance.ts`). A forgotten check-in isn't a room full of no-shows.
 - **Not built:** people who come without booking, members checking themselves in, and anything that happens to a no-show.
 
+## Training module
+
+Cameron's request (2026-12-27): regular sessions and individual training happen side by side, but a wall of empty training spots makes no sense. In `packages/training`.
+
+- **Each host decides** (Cameron: "up to coach"): whether they offer it, for how long, how many can come together, whether they confirm each request or it's booked right away, how far ahead, their weekly hours, and days off.
+- **The schedule shows only what the viewer has,** as giver or receiver, plus a "Book training" button. Open times are on `/training`, after picking a host.
+- **Open times** come from the hours, in steps of the host's own length, as far as the schedule is filled in. Taken times, sessions they host, and days off are left out.
+- **A request holds the time** until the host answers. One that nobody answers before it starts goes away.
+- **One statement decides** (`ask` in `server/training.ts`), so two people can't get the same time.
+- **Weekly limits, the cancellation cutoff, and paid-through dates don't apply to training.** It's usually paid for separately. Either side can cancel until it starts.
+- **Owners see everyone's** under Manage. Only the host answers or changes their own.
+- **Not built:** repeating training every week, staff booking for a member, packages of sessions, training in the insights, and a warning when a new weekly session lands on booked training.
+
 ## Load speed
 
 - **Photos:** import a website photo with `?w=480;800;1200&format=avif;webp;jpg&as=picture`, and the build makes every size and format. `app/photo.tsx` lets the browser choose.
@@ -156,6 +169,7 @@ Cameron's yes (2026-12-27): coaches tap who showed up, which makes no-shows know
 - [ ] Editing a series, one-off sessions
 - [ ] Removing or pausing a member, plans tracked by staff, photo, emergency contact
 - [x] Gym module: daily workout, scores, personal records, leaderboards (see "Gym module")
+- [x] Training module: members book time with a host (see "Training module")
 - [ ] Import from other gym software
 - [ ] Payments, behind a `PaymentProvider` interface
 - [ ] CI, once the repo is public
@@ -183,7 +197,7 @@ Everything it ranked "before the demo goes public" is done. Still open:
 - Demo visitors share accounts, so the demo has no real push. Its button shows an example made on the phone itself.
 - On Windows, Vite takes a full path in `import()` for the name of a package ("Cannot find module 'C:/...'"), so `app/routes.ts` uses a `file://` URL.
 - Two dev servers sharing one Vite cache can hang each other, so each test server has its own (`CACHE_NAME`).
-- A library first needed by a page's browser code makes the dev server reload in the middle of a click. That was zod in the gym's pages, which only the server needs.
+- A library first needed by a page's browser code makes the dev server reload in the middle of a click. That was zod, which only the server needs: first in the gym's pages, then in the Insights page, through one helper from `server/insights.ts`. A test then fails at random with "navigated to" in its log, and the server's log says `optimized: zod`.
 - `cloudflare.config.ts` and the Worker can't import the same file: the dev server then fails with "Failed to load url /workers/crons.ts ... Does the file exist?". Both read `workers/crons.json` instead.
 - Headless Chromium always says `Notification.permission` is `denied`, even with permission granted, so the browser tests replace it.
 

@@ -29,6 +29,14 @@ The gym module is optional, and built on top of everything above.
 - **Personal records:** a history for every lift, run, or repeated workout, in pounds or kilograms.
 - **Leaderboards:** each member chooses whether other members see their results. They start out private.
 
+### Training
+
+Also optional: members book time with a host, for one person or a few together.
+
+- **Each host decides how they do it:** their hours and days off, how long it takes, how many can come, how far ahead to book, and whether they confirm each request or it's booked right away.
+- **No wall of empty times:** the schedule shows a member only the training they have. Open times are on their own page.
+- **Nothing overlaps:** a host's own sessions and other training are left out of their open times.
+
 ## Set it up for your club
 
 Follow [the setup guide](docs/setup.md). It needs a domain and a Cloudflare account, and no code.
@@ -44,7 +52,7 @@ bun run --cwd packages/base db:migrate:local
 bun run dev
 ```
 
-Open http://localhost:5290 and sign in as `OWNER_EMAIL`. Emails aren't sent in development: the terminal shows the path of a file with each one. To include the gym module, set `MODULES=gym` for both `db:migrate:local` and `dev`. The server also listens on your network, but passkeys and notifications only work on `localhost` or over HTTPS.
+Open http://localhost:5290 and sign in as `OWNER_EMAIL`. Emails aren't sent in development: the terminal shows the path of a file with each one. To include the optional modules, set `MODULES=gym,training`, or just one of them, for both `db:migrate:local` and `dev`. The server also listens on your network, but passkeys and notifications only work on `localhost` or over HTTPS.
 
 ### Demo mode
 
@@ -62,11 +70,11 @@ The sample club is in `packages/base/demo`. Set `DEMO_DIR` to use another folder
 - `packages/base/app`: the pages, with React Router and Mantine, rendered on the server.
 - `packages/base/workers/app.ts`: the Cloudflare Worker that serves the pages, extends the schedule daily, and sends reminders.
 - `packages/base/deploy.ts`: puts a club's own copy online, or updates it.
-- `packages/gym`: the gym module, with its own tables, pages, and tests.
+- `packages/gym` and `packages/training`: the optional modules, each with its own tables, pages, and tests.
 
 The project's homepage is a separate site, in its own repo.
 
-The base knows nothing about gyms. A module is a package next to it that adds tables, pages, and menu links (`packages/base/server/module.ts`), and each site chooses its modules when it's built.
+The base knows nothing about either. A module is a package next to it that adds tables, pages, menu links, and things on the schedule (`packages/base/server/module.ts`), and each site chooses its modules when it's built.
 
 ## License
 

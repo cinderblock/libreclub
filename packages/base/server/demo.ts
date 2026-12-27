@@ -203,7 +203,9 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
          WHERE s.ends_at < ?1 AND b.status = 'booked' AND b.member_id <> ?2 ORDER BY s.starts_at DESC, b.id LIMIT 1`,
       )
       .bind(now.getTime(), visitors.member.id),
-    ...modules.flatMap(module => module.demo.fill(db, { today, now, visitor: visitors.member.id })),
+    ...modules.flatMap(module =>
+      module.demo.fill(db, { today, now, timeZone: club.timeZone, visitor: visitors.member.id }),
+    ),
   ]);
 }
 

@@ -5,7 +5,9 @@ import { useDevice, type DeviceState } from './device';
 import { useClub } from './root';
 
 export interface NoticeChoice {
-  kind: NoticeKind;
+  kind: string;
+  /** For a module's own kinds. */
+  label?: string;
   push: boolean;
   email: boolean;
 }
@@ -183,7 +185,7 @@ export function Notifications({
       </Text>
       {choices.map(choice => (
         <Stack key={choice.kind} gap={6}>
-          <Choice choice={choice} label={labels[choice.kind]} pushOff={pushOff} />
+          <Choice choice={choice} label={choice.label ?? labels[choice.kind as NoticeKind]} pushOff={pushOff} />
           {choice.kind === 'reminder' && <ReminderTime minutes={reminderMinutes} />}
         </Stack>
       ))}

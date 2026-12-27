@@ -9,8 +9,10 @@ import { sessionTime } from './time';
 /** What sending needs, so tests don't have to build a whole app. */
 export type Sender = Pick<App, 'club' | 'd1' | 'db' | 'email' | 'origin' | 'push'>;
 
-interface Notice extends PushMessage {
-  kind: NoticeKind;
+export interface Notice extends PushMessage {
+  kind: string;
+  /** Whether people who haven't chosen get this kind by email. */
+  emailed: boolean;
   /** The email can say more than a notification has room for. */
   email: { subject: string; text: string };
 }
@@ -21,7 +23,8 @@ interface Person {
 }
 
 /** Sends a notice every way each person has chosen. One failure never stops the others. */
-async function tell(app: Sender, memberIds: string[], { kind, email, title, body, path }: Notice) {
+export async function send(app: Sender, memberIds: string[], notice: Notice) {
+  const { kind, emailed, email, title, body, path } = notice;
   if (memberIds.length === 0) return;
   // One JSON parameter, because D1 allows only 100 bound parameters per statement.
   const people = JSON.stringify(memberIds);
@@ -31,7 +34,7 @@ async function tell(app: Sender, memberIds: string[], { kind, email, title, body
         `SELECT u.email FROM auth_user u LEFT JOIN notice_choice c ON c.member_id = u.id AND c.kind = ?2
          WHERE u.id IN (SELECT value FROM json_each(?1)) AND coalesce(c.email, ?3)`,
       )
-      .bind(people, kind, noticeKinds[kind].email ? 1 : 0),
+      .bind(people, kind, emailed ? 1 : 0),
     app.d1
       .prepare(
         `SELECT d.endpoint, d.p256dh, d.auth FROM push_device d
@@ -56,6 +59,9 @@ async function tell(app: Sender, memberIds: string[], { kind, email, title, body
   ]);
   for (const result of results) if (result.status === 'rejected') console.error('Notice failed', result.reason);
 }
+
+const tell = (app: Sender, memberIds: string[], notice: Omit<Notice, 'emailed'> & { kind: NoticeKind }) =>
+  send(app, memberIds, { ...notice, emailed: noticeKinds[notice.kind].email });
 
 async function describe(app: Sender, sessionId: number) {
   const [row] = await app.db.select().from(session).where(eq(session.id, sessionId));
