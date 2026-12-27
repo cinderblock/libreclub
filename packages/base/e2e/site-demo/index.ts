@@ -25,7 +25,7 @@ export default {
         id: 'about',
         title: 'About',
         paragraphs: ['One.', 'Two.'],
-        image: { src: hall, alt: 'The hall' },
+        image: { src: wall, alt: 'The hall' },
       },
       { kind: 'cards', id: 'how', title: 'How it works', cards: [{ title: 'Small', text: 'Up to eight.' }] },
       { kind: 'schedule', id: 'schedule', title: 'Coming up' },

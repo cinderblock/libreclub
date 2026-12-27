@@ -39,6 +39,10 @@
   display: contents;
 }
 
+.page source {
+  display: none;
+}
+
 .inner {
   max-width: 70rem;
   margin: 0 auto;

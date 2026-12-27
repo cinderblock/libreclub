@@ -36,6 +36,12 @@ test('a stranger reads the home page, then finds a session to book', async ({ pa
     await page.screenshot({ path: path.join(import.meta.dirname, `.run/site/home-${width}.png`), fullPage: true });
   }
 
+  // On a wide screen, a photo sits beside its text.
+  const about = page.getByRole('heading', { level: 2, name: 'About' });
+  const [words, beside] = await Promise.all([about.boundingBox(), photo.boundingBox()]);
+  expect(beside!.x).toBeGreaterThan(words!.x + words!.width);
+  expect(beside!.y).toBeLessThan(words!.y + words!.height);
+
   // Once its scripts have loaded, a link fetches the next page's data instead of the page.
   await page.waitForLoadState('networkidle');
   await page.getByRole('link', { name: 'Evening Wall' }).last().click();
