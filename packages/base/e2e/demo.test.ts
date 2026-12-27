@@ -1,5 +1,6 @@
+import path from 'node:path';
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { lookAround, shot } from './demo-visit';
+import { heights, lookAround, shot } from './demo-visit';
 
 /** Headless browsers always say notifications are blocked, even with permission. */
 const allowNotifications = (page: Page) =>

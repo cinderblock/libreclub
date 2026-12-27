@@ -1,6 +1,6 @@
 import path from 'node:path';
-import { expect, test, type Locator } from '@playwright/test';
-import { lookAround } from './demo-visit';
+import { expect, test } from '@playwright/test';
+import { heights, lookAround, shot } from './demo-visit';
 
 test('on a wide screen the schedule is a calendar that keeps going, and the browser remembers a switch to a list', async ({
   browser,
@@ -126,12 +126,6 @@ test('on a wide screen the schedule is a calendar that keeps going, and the brow
   await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/demo-calendar-narrow.png') });
   await context.close();
 });
-
-/** Every card's height, to show that nothing moved. */
-const heights = (days: Locator) =>
-  days
-    .locator('.mantine-Card-root')
-    .evaluateAll(all => all.map(card => Math.round(card.getBoundingClientRect().height)));
 
 test('in the calendar, booking changes icons and moves nothing', async ({ browser, baseURL }) => {
   test.slow();
