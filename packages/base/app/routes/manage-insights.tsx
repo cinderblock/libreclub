@@ -2,7 +2,8 @@ import { Card, Group, SegmentedControl, Stack, Text, Title, VisuallyHidden } fro
 import { Fragment, type ReactNode } from 'react';
 import { useNavigate, useNavigation } from 'react-router';
 import { appContext } from '../../server/context';
-import { fill, insights, type Idea, type Slot, type Totals } from '../../server/insights';
+import { fill } from '../../server/fill';
+import { insights, type Idea, type Slot, type Totals } from '../../server/insights';
 import { requireOwner } from '../../server/viewer';
 import { pageTitle, useClub } from '../root';
 import { capitalize, unbroken } from '../words';

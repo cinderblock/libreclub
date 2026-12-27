@@ -342,7 +342,7 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
         )}
       </Group>
       {week && <CancelRule hours={cancelHours} />}
-      {paidThrough && <Text>You’re paid through {unbroken(paidThrough)}. Renew to book after that.</Text>}
+      {paidThrough && <Text>Paid through {unbroken(paidThrough)}. Renew to book after that.</Text>}
       {session.status === 'cancelled' && (
         <Alert color="red">
           This {words.session.one} is cancelled.{session.cancelReason && ` Reason: ${session.cancelReason}`}

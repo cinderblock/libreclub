@@ -222,7 +222,7 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
           <CancelRule hours={cancelHours} />
         </Stack>
       )}
-      {paidThrough && <Text>You’re paid through {unbroken(paidThrough)}.</Text>}
+      {paidThrough && <Text>Paid through {unbroken(paidThrough)}.</Text>}
       <Stack component="section" gap="xs">
         <Title order={2} size="h4">
           Your {words.session.many}

@@ -280,7 +280,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Bo
       if (result.reason === 'hosting') return { problem: `You’re the ${host.one} for this ${session.one}.` };
       if (result.reason === 'week-used') return { problem: `You’ve used all your ${session.many} for that week.` };
       if (result.reason === 'unpaid')
-        return { problem: `You’re paid through ${longDate(viewer.paidThrough!)}. Renew to book after that.` };
+        return { problem: `Paid through ${longDate(viewer.paidThrough!)}. Renew to book after that.` };
       return { problem: problems[result.reason] };
     }
     case 'cancel': {
@@ -651,7 +651,7 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                             <WeekHeading
                               className={`${styles.row} ${styles.listOnly}`}
                               range={`${shown.firstDay} – ${shown.lastDay}`}
-                              note={unpaid(shown.first) ? `You’re paid through ${paidThrough!.long}` : 'Not open yet'}
+                              note={unpaid(shown.first) ? `Paid through ${paidThrough!.long}` : 'Not open yet'}
                             />
                           ))}
                         {begins && (shown.last <= lastDay || !more) && (

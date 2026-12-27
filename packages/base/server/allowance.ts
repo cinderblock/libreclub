@@ -41,7 +41,13 @@ export const pastCutoff = (session: string, now: string) =>
 
 /** Without the weekday, such as "January 5". */
 export const longDate = (date: string) =>
-  new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(date));
+  new Intl.DateTimeFormat('en-US', {
+    month: 'long',
+    day: 'numeric',
+    // Only when it could be mistaken for another year's.
+    ...(Math.abs(Date.parse(date) - Date.now()) > 180 * 86_400_000 && { year: 'numeric' }),
+    timeZone: 'UTC',
+  }).format(new Date(date));
 
 export interface Week {
   /** Club-local dates, YYYY-MM-DD. The last day is part of the week. */

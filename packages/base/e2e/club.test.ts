@@ -423,7 +423,9 @@ test('a member books up to the day they are paid through', async () => {
   await expect(owner.getByText('Was paid through Jan 5, 2020')).toBeVisible();
 
   await ana.reload();
-  await expect(ana.locator('[data-stop]').first()).toHaveText('Paid through January 5. Renew to book after that.');
+  await expect(ana.locator('[data-stop]').first()).toHaveText(
+    'Paid through January 5, 2020. Renew to book after that.',
+  );
   await ana.setViewportSize(phone);
   await expect(ana.getByRole('button', { name: /^Book:/ })).toHaveCount(0);
   await expect(ana.getByRole('button', { name: /^Not paid yet:/ }).first()).toBeVisible();

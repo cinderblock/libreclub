@@ -4,6 +4,7 @@
  */
 import { keptTrack } from './attendance';
 import { newClub } from './config';
+import { fill } from './fill';
 import { clubToday } from './schedule';
 import { minutesOf } from './time';
 
@@ -87,9 +88,6 @@ function add(totals: Totals, { capacity, booked, waiting, late, came }: Held) {
     totals.missed += booked - came;
   }
 }
-
-/** From 0 to 1, or a bit more if spots were taken away after people booked. */
-export const fill = ({ booked, spots }: Pick<Totals, 'booked' | 'spots'>) => (spots ? booked / spots : 0);
 
 const sum = (sessions: Held[]) => {
   const totals = none();
