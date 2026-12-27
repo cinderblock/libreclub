@@ -244,9 +244,10 @@ test('a member turns on notifications, and chooses which to get', async () => {
   const reminders = ana.getByRole('group', { name: 'Reminders for classes I booked' });
   await expect(reminders.getByLabel('Push')).toBeChecked();
   await expect(reminders.getByLabel('Email')).not.toBeChecked();
-  await reminders.getByText('Email').click();
-  await ana.getByRole('radiogroup', { name: 'How long before' }).getByText('2 hours', { exact: true }).click();
-  await ana.waitForLoadState('networkidle');
+  const saved = () => ana.waitForResponse(response => response.request().method() === 'POST');
+  await Promise.all([saved(), reminders.getByText('Email').click()]);
+  const times = ana.getByRole('radiogroup', { name: 'How long before' });
+  await Promise.all([saved(), times.getByText('2 hours', { exact: true }).click()]);
   await ana.reload();
   await expect(reminders.getByLabel('Email')).toBeChecked();
   await expect(reminders.getByLabel('Push')).toBeChecked();
