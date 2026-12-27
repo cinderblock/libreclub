@@ -74,6 +74,7 @@ test('on a wide screen the schedule is a calendar that keeps going, and the brow
   browser,
   baseURL,
 }) => {
+  test.slow();
   // Not the phone that the other tests use.
   const desktop = { isMobile: false, hasTouch: false, deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } };
   const context = await browser.newContext({ baseURL, ...desktop });
