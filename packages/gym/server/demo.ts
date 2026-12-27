@@ -56,8 +56,9 @@ const week: { title: string; details: string; exercise?: string; measure?: Measu
   [warmUp, { title: 'Open gym', details: 'Work on anything you like, or go for a heavy pull.', exercise: 'Deadlift' }],
 ];
 
-const PAST_DAYS = 21;
-const FUTURE_DAYS = 7;
+/** Today is in the fourth week of a cycle of six. */
+const WEEKS = 6;
+const WEEKS_BEFORE = 3;
 const lb = (pounds: number) => Math.round(pounds * 453.59237);
 
 const nothing = { grams: null, reps: null, rounds: null, meters: null, milliseconds: null };
@@ -100,10 +101,16 @@ export const clearDemo: Module['demo']['clear'] = db =>
 export const fillDemo: Module['demo']['fill'] = (db, { today, visitor }) => {
   const idOf = (name: string) => exercises.findIndex(exercise => exercise.name === name) + 1;
   const start = Temporal.PlainDate.from(today);
-  const parts = Array.from({ length: PAST_DAYS + FUTURE_DAYS + 1 }, (_, i) => i - PAST_DAYS)
+  const firstDay = 1 - start.dayOfWeek - WEEKS_BEFORE * 7;
+  const parts = Array.from({ length: WEEKS * 7 }, (_, i) => firstDay + i)
     .flatMap(daysFromNow => {
       const date = start.add({ days: daysFromNow });
-      return week[date.dayOfWeek - 1]!.map(part => ({ ...part, daysFromNow, date: date.toString() }));
+      return week[date.dayOfWeek - 1]!.map((part, i) => ({
+        ...part,
+        daysFromNow,
+        date: date.toString(),
+        cycle: `demo-${date.dayOfWeek}-${i}`,
+      }));
     })
     .map((part, i) => ({
       id: i + 1,
@@ -113,6 +120,7 @@ export const fillDemo: Module['demo']['fill'] = (db, { today, visitor }) => {
       exercise: part.exercise ? idOf(part.exercise) : null,
       measure: exercises.find(exercise => exercise.name === part.exercise)?.measure ?? part.measure ?? null,
       daysFromNow: part.daysFromNow,
+      cycle: part.cycle,
     }));
 
   // The visitor is person 0, and hasn't logged today's yet, so there's something to try.
@@ -142,9 +150,9 @@ export const fillDemo: Module['demo']['fill'] = (db, { today, visitor }) => {
       .bind(rows(exercises)),
     db
       .prepare(
-        `INSERT INTO gym_part (id, local_date, title, details, exercise_id, measure)
+        `INSERT INTO gym_part (id, local_date, title, details, exercise_id, measure, cycle)
          SELECT p.value ->> 'id', p.value ->> 'date', p.value ->> 'title', p.value ->> 'details', p.value ->> 'exercise',
-           p.value ->> 'measure'
+           p.value ->> 'measure', p.value ->> 'cycle'
          FROM json_each(?) p`,
       )
       .bind(rows(parts)),

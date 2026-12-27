@@ -31,9 +31,12 @@ export const gymPart = sqliteTable(
     exerciseId: integer('exercise_id').references(() => gymExercise.id),
     /** What counts, the same as the exercise's if it has one. Without it, there's nothing to log. */
     measure: text({ enum: measures }),
+    /** The same for a part and its repeats in later weeks, so their results can be compared. */
+    cycle: text(),
   },
   t => [
     index('gym_part_date_idx').on(t.localDate),
+    index('gym_part_cycle_idx').on(t.cycle),
     index('gym_part_exercise_idx').on(t.exerciseId),
     check('gym_part_measure', sql`${t.exerciseId} IS NULL OR ${t.measure} IS NOT NULL`),
   ],

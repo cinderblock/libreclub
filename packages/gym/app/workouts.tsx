@@ -15,7 +15,7 @@ import {
   type MetaFunction,
 } from 'react-router';
 import { readId } from '../server/plan';
-import { partsOn, profile, setSharing, standings, type Standing } from '../server/results';
+import { cyclesOn, partsOn, profile, setSharing, standings, type Cycle, type Standing } from '../server/results';
 import { estimate, estimateNote, format, type Unit } from '../server/scoring';
 import { dayLabels, DayPicker } from './day';
 import { dateFrom, deleteResult, saveResult, type LogAnswer } from './log';
@@ -29,8 +29,9 @@ export async function loader({ context, url }: LoaderFunctionArgs) {
   const today = clubToday(club.timeZone, new Date());
   const date = dateFrom(url, today);
   const staff = isStaff(viewer);
-  const [parts, { shown, hidden }, { unit, shareResults }] = await Promise.all([
+  const [parts, cycles, { shown, hidden }, { unit, shareResults }] = await Promise.all([
     partsOn(d1, date),
+    cyclesOn(d1, date, viewer.id),
     standings(d1, date, { id: viewer.id, staff }),
     profile(d1, viewer.id),
   ]);
@@ -38,6 +39,7 @@ export async function loader({ context, url }: LoaderFunctionArgs) {
     day: dayLabels(date, today),
     parts: parts.map(part => ({
       ...part,
+      cycle: cycles[part.id],
       results: shown.filter(row => row.partId === part.id),
       hidden: hidden[part.id] ?? 0,
     })),
@@ -141,6 +143,40 @@ function Leaderboard({ results, hidden, unit }: { results: Standing[]; hidden: n
   );
 }
 
+/** What the viewer did in the weeks before, to beat this time. */
+function EarlierWeeks({ earlier, unit }: { earlier: Cycle['earlier']; unit: Unit }) {
+  if (!earlier.length) return null;
+  return (
+    <div>
+      <Title order={3} size="h5">
+        My earlier weeks
+      </Title>
+      <Stack component="ul" gap={4} m={0} p={0} mt={4} style={{ listStyle: 'none' }}>
+        {earlier.map(({ week, result }) => (
+          <Group key={week} component="li" justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+            <div style={{ minWidth: 0 }}>
+              <Text>Week {week}</Text>
+              {result.note && (
+                <Text size="sm" c="dimmed">
+                  {result.note}
+                </Text>
+              )}
+            </div>
+            <div style={{ textAlign: 'right', flexShrink: 0 }}>
+              <Text>{format(result, unit)}</Text>
+              {result.scaled && (
+                <Text size="sm" c="dimmed">
+                  Scaled
+                </Text>
+              )}
+            </div>
+          </Group>
+        ))}
+      </Stack>
+    </div>
+  );
+}
+
 function PartCard({ part, unit, future, shared }: { part: LoadedPart; unit: Unit; future: boolean; shared: boolean }) {
   const fetcher = useFetcher<LogAnswer>();
   const [open, setOpen] = useState(false);
@@ -168,6 +204,11 @@ function PartCard({ part, unit, future, shared }: { part: LoadedPart; unit: Unit
               {part.exercise}
             </Anchor>
           )}
+          {part.cycle && part.cycle.weeks > 1 && (
+            <Text size="sm" c="dimmed">
+              Week {part.cycle.week} of {part.cycle.weeks}
+            </Text>
+          )}
         </div>
         {[part.exerciseDetails, part.details].map(
           (text, i) =>
@@ -177,6 +218,7 @@ function PartCard({ part, unit, future, shared }: { part: LoadedPart; unit: Unit
               </Text>
             ),
         )}
+        {part.cycle && <EarlierWeeks earlier={part.cycle.earlier} unit={unit} />}
         {!open && <LogMessage answer={fetcher.data} />}
         {part.measure && !future && !open && (
           <Button

@@ -1,9 +1,18 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { addMembers } from '../../base/test/helpers';
-import { addExercise, addPart, changeExercise, changePart, removeExercise, removePart } from '../server/plan';
+import {
+  addExercise,
+  addPart,
+  changeExercise,
+  changePart,
+  removeExercise,
+  removePart,
+  weeksLeft,
+} from '../server/plan';
 import { readPerformance } from '../server/read';
 import {
+  cyclesOn,
   heaviestSets,
   history,
   logResult,
@@ -143,6 +152,62 @@ describe('writing workouts', () => {
     expect(await removePart(env.DB, part)).toBe(false);
     const empty = (await addPart(env.DB, TODAY, { ...plan, scoring: 'none' }))!;
     expect(await removePart(env.DB, empty)).toBe(true);
+  });
+
+  it('repeats a part on the same day of each week, and shows a member how they did before', async () => {
+    const press = { title: 'Press', details: '', scoring: 'reps' as const };
+    const first = (await addPart(env.DB, '2026-05-27', press, 6))!;
+    await addPart(env.DB, TODAY, { ...plan, scoring: 'none' });
+    const on = async (date: string) => (await partsOn(env.DB, date))[0]!.id;
+    const reps = (n: string) => entry(readPerformance('reps', { reps: n }).done!);
+    await logResult(env.DB, 'ana', { part: first }, reps('10'), TODAY);
+    await logResult(env.DB, 'ben', { part: first }, reps('30'), TODAY);
+    await logResult(env.DB, 'ana', { part: await on(TODAY) }, reps('12'), TODAY);
+
+    const cycle = async (date: string, who = 'ana') => {
+      const [[id, found] = []] = Object.entries(await cyclesOn(env.DB, date, who));
+      return id && found && { ...found, earlier: found.earlier.map(({ week, result }) => [week, result.reps]) };
+    };
+    expect(await cycle(TODAY)).toEqual({ week: 3, weeks: 6, earlier: [[1, 10]] });
+    expect(await cycle('2026-06-17')).toEqual({
+      week: 4,
+      weeks: 6,
+      earlier: [
+        [1, 10],
+        [3, 12],
+      ],
+    });
+    expect(await cycle('2026-06-17', 'cy')).toEqual({ week: 4, weeks: 6, earlier: [] });
+    expect(await cycle('2026-07-08')).toBe(undefined);
+
+    // Counted from any day of the week, and only while something repeats.
+    expect(await weeksLeft(env.DB, '2026-05-25')).toBe(6);
+    expect(await weeksLeft(env.DB, '2026-06-14')).toBe(4);
+    expect(await weeksLeft(env.DB, '2026-07-06')).toBe(1);
+  });
+
+  it('changes or removes one week, or that one and all after it', async () => {
+    const part = async (title: string, date: string) =>
+      (await partsOn(env.DB, date)).find(row => row.title === title)?.id;
+    const titles = async () =>
+      (await env.DB.prepare(`SELECT title FROM gym_part ORDER BY local_date`).all<{ title: string }>()).results
+        .map(row => row.title)
+        .join(' ');
+    const first = (await addPart(env.DB, TODAY, { title: 'A', details: '', scoring: 'time' }, 4))!;
+    const second = (await part('A', '2026-06-17'))!;
+    expect(await changePart(env.DB, second, { title: 'B', details: '', scoring: 'time' }, true)).toBe(true);
+    expect(await titles()).toBe('A B B B');
+    expect(await changePart(env.DB, second, { title: 'C', details: '', scoring: 'time' })).toBe(true);
+    expect(await titles()).toBe('A C B B');
+
+    await logResult(env.DB, 'ana', { part: second }, entry(time('1:00')), '2026-06-17');
+    // A later week has a result, so none of them change what counts.
+    expect(await changePart(env.DB, first, { title: 'D', details: '', scoring: 'reps' }, true)).toBe(false);
+    expect(await removePart(env.DB, first, true)).toBe(false);
+    expect(await titles()).toBe('A C B B');
+    expect(await removePart(env.DB, (await part('B', '2026-06-24'))!, true)).toBe(true);
+    expect(await titles()).toBe('A C');
+    expect(await removePart(env.DB, first)).toBe(true);
   });
 
   it('refuses a second exercise with the same name, and removing one in use', async () => {

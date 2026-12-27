@@ -155,6 +155,37 @@ export async function partsOn(db: D1Database, date: string): Promise<Part[]> {
   return results;
 }
 
+export interface Cycle {
+  /** Which of its weeks this is, from 1. */
+  week: number;
+  weeks: number;
+  /** What the member did in the weeks before. */
+  earlier: { week: number; result: Result }[];
+}
+
+/** For each part of a day that repeats, by its id: where in the cycle the day is, and how the member did before. */
+export async function cyclesOn(db: D1Database, date: string, memberId: string) {
+  const { results } = await db
+    .prepare(
+      `SELECT now.id AS partId, o.local_date AS partDate, ${resultColumns}
+       FROM gym_part now JOIN gym_part o ON o.cycle = now.cycle
+       LEFT JOIN gym_result r ON r.part_id = o.id AND r.member_id = ?2 AND r.measure = now.measure
+       WHERE now.local_date = ?1 ORDER BY o.local_date`,
+    )
+    .bind(date, memberId)
+    .all<Result & { partId: number; partDate: string }>();
+  const cycles: Record<number, Cycle> = {};
+  for (const [partId, weeks] of Map.groupBy(results, row => row.partId))
+    cycles[partId] = {
+      week: weeks.findIndex(row => row.partDate === date) + 1,
+      weeks: weeks.length,
+      earlier: weeks.flatMap(({ partDate, ...row }, i) =>
+        partDate < date && row.id !== null ? [{ week: i + 1, result: toResult(row) }] : [],
+      ),
+    };
+  return cycles;
+}
+
 export interface Standing extends Result {
   partId: number;
   name: string;

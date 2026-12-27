@@ -29,6 +29,10 @@ test('a member logs a result, compares it, and beats a record', async ({ page })
   await expect(strength.getByText(/keeps? their results? private/)).toBeVisible();
   // Their own is on the board before they share it, so it says who sees it.
   await expect(strength.getByText('Only you, coaches, and owners see your result and note.')).toBeVisible();
+  // Two of its weeks came before this one, and they did both.
+  await expect(strength.getByText('Week 3 of 6')).toBeVisible();
+  await expect(strength.getByRole('heading', { name: 'My earlier weeks' })).toBeVisible();
+  await expect(strength.getByText('Week 2', { exact: true })).toBeVisible();
   await shot(page, 'gym-day');
   await strength.getByRole('button', { name: /^Change my result/ }).click();
   await strength.getByLabel('Weight').fill('500');
@@ -121,10 +125,36 @@ test('staff write a workout, and members can’t', async ({ page }) => {
   await page.getByLabel('What to do').fill('Work up to one rep.');
   await page.getByRole('combobox', { name: 'What members log' }).click();
   await page.getByRole('option', { name: 'Bench Press' }).click();
+  await page.getByLabel('Weeks').fill('6');
   await page.getByRole('button', { name: 'Add' }).click();
   await expect(page.getByText('Members log: Bench Press')).toBeVisible();
   await expect(page.getByLabel('Title')).toHaveValue('');
+  await expect(page.getByText(/^Added to 6 \w+days\.$/)).toBeVisible();
+  // The next part starts out with the same number of weeks.
+  await expect(page.getByLabel('Weeks')).toHaveValue('6');
   await shot(page, 'gym-write');
+  await page.goto(`/manage/workouts?date=${later.add({ weeks: 1 })}`);
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByText('Week 2 of 6')).toBeVisible();
+  await expect(page.getByLabel('Weeks')).toHaveValue('5');
+  await page.getByRole('button', { name: 'Edit Heavy day' }).click();
+  await page.getByLabel('Title').first().fill('Heavier day');
+  await expect(page.getByRole('checkbox', { name: /^Also the 4 \w+days after$/ })).toBeChecked();
+  await shot(page, 'gym-edit-cycle');
+  await page.getByRole('button', { name: 'Save all 5' }).click();
+  await expect(page.getByRole('region', { name: 'Heavier day' })).toBeVisible();
+  // The last two weeks go, but not without asking.
+  await page.goto(`/manage/workouts?date=${later.add({ weeks: 4 })}`);
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: 'Edit Heavier day' }).click();
+  await page.getByRole('button', { name: 'Remove' }).click();
+  await shot(page, 'gym-remove-cycle');
+  await page.getByRole('button', { name: 'Yes, remove both' }).click();
+  await expect(page.getByText('Nothing is written for this day yet.')).toBeVisible();
+  await page.goto(`/manage/workouts?date=${later.add({ weeks: 3 })}`);
+  await expect(page.getByText('Week 4 of 4')).toBeVisible();
+  await page.goto(`/manage/workouts?date=${later}`);
+  await page.waitForLoadState('networkidle');
   await page.setViewportSize({ width: 360, height: 700 });
   await expect(page.getByRole('link', { name: 'Me', exact: true })).toBeInViewport({ ratio: 1 });
   await page.getByRole('link', { name: 'See it as members do' }).click();
