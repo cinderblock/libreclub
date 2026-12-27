@@ -4,15 +4,16 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "imports": {
-    "#demo": "./demo/index.ts"
+    "#demo": "./demo/index.ts",
+    "#modules": "./server/no-modules.ts"
   },
   "scripts": {
     "dev": "react-router dev",
     "build": "react-router build",
     "build:demo-site": "react-router build --mode demo-site",
-    "deploy:demo-site": "cf d1 migrations apply $(node -p \"require(path.resolve(process.env.DEMO_DIR ?? 'demo', 'deploy.json')).database.id\") && cf deploy --prebuilt --force --no-provision",
+    "deploy:demo-site": "node migrate.ts demo-site && cf deploy --prebuilt --force --no-provision",
     "db:generate": "drizzle-kit generate",
-    "db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local",
+    "db:migrate:local": "node migrate.ts development",
     "typegen": "cf workers types && react-router typegen",
     "typecheck": "bun run typegen && tsc --noEmit",
     "test": "vitest run",

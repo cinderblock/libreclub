@@ -12,6 +12,7 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
+import modules from '#modules';
 import { useState } from 'react';
 import { data, Form, Link, useNavigation } from 'react-router';
 import { cancelTerms, weeksBetween } from '../../server/allowance';
@@ -43,7 +44,8 @@ export const meta: Route.MetaFunction = ({ loaderData, matches }) =>
   pageTitle(matches, loaderData?.session.title ?? 'Not found');
 
 export async function loader({ context, params }: Route.LoaderArgs) {
-  const { club, d1 } = context.get(appContext);
+  const app = context.get(appContext);
+  const { club, d1 } = app;
   const viewer = context.get(viewerContext);
   const now = Date.now();
   const row = await d1
@@ -96,7 +98,9 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const booked = list('booked');
   const mine = places.find(place => place.memberId === viewer.id)?.status ?? null;
   const open = row.status === 'scheduled' && row.startsAt > now;
+  const links = await Promise.all(modules.map(module => module.sessionLinks(app, row)));
   return {
+    links: links.flat(),
     session: {
       ...row,
       ...cancelTerms(viewer, club, row, now),
@@ -269,7 +273,7 @@ function Feedback({ thanked }: { thanked: boolean }) {
 }
 
 export default function Session({ loaderData, actionData }: Route.ComponentProps) {
-  const { session, open, attended, staff, zone, allowance, cancelHours } = loaderData;
+  const { session, open, attended, links, staff, zone, allowance, cancelHours } = loaderData;
   const [week] = useWeeks(allowance, [session]);
   const booking = useBooking(session);
   const people = peopleAfter(loaderData.people, session, booking.shown, loaderData.viewerName);
@@ -315,6 +319,11 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
           {actionData.problem}
         </Alert>
       )}
+      {links.map(({ to, label }) => (
+        <Anchor key={to} component={Link} to={to}>
+          {label}
+        </Anchor>
+      ))}
       {attended && <Feedback thanked={Boolean(actionData?.thanked)} />}
       <Booked people={people.booked} hidden={people.hidden} pending={booking.pending} />
       <Waitlist people={people.waitlisted} pending={booking.pending} />

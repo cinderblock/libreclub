@@ -1,5 +1,6 @@
 {
   "worker": "libreclub-demo",
   "database": { "name": "libreclub-demo", "id": "aba1e543-87be-4fcd-b7a4-47ceaaf7c56e" },
+  "modules": ["gym"],
   "origin": "https://demo.libreclub.tomsawyerlabs.com"
 }

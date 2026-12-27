@@ -1,0 +1,14 @@
+{
+  "extends": "../base/tsconfig.json",
+  "include": [
+    "app",
+    "e2e",
+    "server",
+    "test",
+    "*.ts",
+    "../base/.cloudflare/types",
+    "../base/.react-router/types/**/*",
+    "../base/workers/app.ts"
+  ],
+  "compilerOptions": { "rootDirs": ["../base", "../base/.react-router/types"] }
+}

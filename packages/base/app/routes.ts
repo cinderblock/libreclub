@@ -1,4 +1,15 @@
-import { index, layout, prefix, route, type RouteConfig } from '@react-router/dev/routes';
+import { pathToFileURL } from 'node:url';
+import { index, layout, prefix, route, type RouteConfig, type RouteConfigEntry } from '@react-router/dev/routes';
+import { moduleFile, moduleNames } from '../modules';
+
+const moduleRoutes = await Promise.all(
+  moduleNames('').map(async name => {
+    // A URL, because Vite takes a Windows path for the name of a package.
+    const { href } = pathToFileURL(moduleFile(name, 'routes.ts'));
+    const routes = (await import(/* @vite-ignore */ href)) as { default: RouteConfigEntry[] };
+    return routes.default;
+  }),
+);
 
 export default [
   index('routes/home.tsx'),
@@ -21,5 +32,6 @@ export default [
       route('reports', 'routes/manage-reports.tsx'),
       route('club', 'routes/manage-club.tsx'),
     ]),
+    ...moduleRoutes.flat(),
   ]),
 ] satisfies RouteConfig;

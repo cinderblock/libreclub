@@ -1,4 +1,5 @@
 import { Anchor, Box, Container, Group, ScrollArea, Text } from '@mantine/core';
+import modules from '#modules';
 import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { appContext } from '../../server/context';
@@ -29,7 +30,15 @@ export async function loader({ context }: Route.LoaderArgs) {
         .prepare(`SELECT count(*) AS n FROM report WHERE topic IS NOT NULL AND done_at IS NULL`)
         .first<number>('n')
     : 0;
-  return { website: Boolean(website), staff, owner: role === 'owner', role, problems };
+  return {
+    website: Boolean(website),
+    staff,
+    owner: role === 'owner',
+    role,
+    problems,
+    menu: modules.flatMap(module => module.menu),
+    manageMenu: staff ? modules.flatMap(module => module.manageMenu) : [],
+  };
 }
 
 function NavItem({ to, end = true, children }: { to: string; end?: boolean; children: string }) {
@@ -81,6 +90,11 @@ export default function MembersOnly({ loaderData }: Route.ComponentProps) {
           <ScrollArea type="never" mx={-8}>
             <Group component="nav" aria-label="Main" gap="xs" wrap="nowrap" p={4}>
               <NavItem to="/schedule">Schedule</NavItem>
+              {loaderData.menu.map(({ to, label }) => (
+                <NavItem key={to} to={to} end={false}>
+                  {label}
+                </NavItem>
+              ))}
               <NavItem to="/me">Me</NavItem>
               {loaderData.staff && (
                 <NavItem to="/manage" end={false}>
@@ -92,6 +106,11 @@ export default function MembersOnly({ loaderData }: Route.ComponentProps) {
           {managing && loaderData.staff && (
             <Group component="nav" aria-label="Manage" mx={-4} pb={4} style={{ gap: '0 var(--mantine-spacing-xs)' }}>
               <NavItem to="/manage/series">{`Weekly ${words.session.many}`}</NavItem>
+              {loaderData.manageMenu.map(({ to, label }) => (
+                <NavItem key={to} to={to}>
+                  {label}
+                </NavItem>
+              ))}
               <NavItem to="/manage/members">Members</NavItem>
               <NavItem to="/manage/reports">{`Reports${reports}`}</NavItem>
               {loaderData.owner && <NavItem to="/manage/club">Club settings</NavItem>}

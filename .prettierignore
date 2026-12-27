@@ -2,7 +2,7 @@ node_modules
 build
 .cloudflare
 .react-router
-packages/base/migrations
+packages/*/migrations
 bun.lock
 LICENSE
 test-results

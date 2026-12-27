@@ -8,6 +8,7 @@ import { APIError, createAuthEndpoint } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
 import demo from '#demo';
+import modules from '#modules';
 import type { Club } from './config';
 import { clubToday, DAYS_AHEAD, occurrences } from './schedule';
 import type { Role } from './schema';
@@ -107,6 +108,7 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
 
   // One batch with fixed ids, so when two first visitors both fill a new demo, neither one's links break.
   await db.batch([
+    ...modules.flatMap(module => module.demo.clear(db)),
     ...tables.map(table => db.prepare(`DELETE FROM ${table}`)),
     db
       .prepare(
@@ -175,6 +177,7 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
          WHERE s.ends_at < ?1 AND b.status = 'booked' AND b.member_id <> ?2 ORDER BY s.starts_at DESC, b.id LIMIT 1`,
       )
       .bind(now.getTime(), visitors.member.id),
+    ...modules.flatMap(module => module.demo.fill(db, { today, now, visitor: visitors.member.id })),
   ]);
 }
 

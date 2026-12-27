@@ -12,17 +12,12 @@ const run = path.join(import.meta.dirname, '.run', name!);
 const state = path.join(run, 'state');
 rmSync(run, { recursive: true, force: true });
 mkdirSync(run, { recursive: true });
-execSync(
-  `npx cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --mode ${mode} --persist-to "${state}"`,
-  {
-    stdio: 'inherit',
-  },
-);
+execSync(`node migrate.ts ${mode} --persist-to "${state}"`, { stdio: 'inherit' });
 
 const log = createWriteStream(path.join(run, 'dev.log'));
 const server = spawn(`npx react-router dev --mode ${mode} --port ${port}`, {
   shell: true,
-  env: { ...process.env, STATE_DIR: state },
+  env: { ...process.env, STATE_DIR: state, CACHE_NAME: name },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 server.stdout.pipe(log);
