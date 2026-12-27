@@ -158,20 +158,23 @@ function Icon({ of }: { of: keyof typeof icons }) {
 
 /**
  * Always there while the viewer could have a spot, and always the same size. In the calendar it's an icon, and its
- * label shows beside it when pointed at. `usedUp` is for a viewer with nothing left in that week.
+ * label shows beside it when pointed at. `blocked` is why the viewer can't have a spot: nothing left in that week, or
+ * they're only paid through an earlier day.
  */
-export function BookButton({ booking, usedUp = false }: { booking: Booking; usedUp?: boolean }) {
+export function BookButton({ booking, blocked }: { booking: Booking; blocked?: 'limit' | 'unpaid' }) {
   const { fetcher, session, shown, answer, surprise, willAsk, pending, onSubmit } = booking;
   const { words } = useClub();
   const main = useRef<HTMLButtonElement>(null);
   if (shown.hosting && !shown.mine) return null;
 
   const full = isFull(shown);
-  const unavailable = usedUp && !shown.mine;
+  const unavailable = blocked !== undefined && !shown.mine;
   /** A spot opened too late to be handed out, so the first person waiting to tap takes it. */
-  const offered = shown.mine === 'waitlisted' && !full && !usedUp;
+  const offered = shown.mine === 'waitlisted' && !full && !blocked;
   const label = unavailable
-    ? 'Limit reached'
+    ? blocked === 'unpaid'
+      ? 'Not paid yet'
+      : 'Limit reached'
     : shown.mine === 'booked'
       ? 'Cancel'
       : shown.mine
@@ -179,7 +182,7 @@ export function BookButton({ booking, usedUp = false }: { booking: Booking; used
         : full
           ? 'Join waitlist'
           : 'Book';
-  const spoken = unavailable ? 'Weekly limit reached' : label;
+  const spoken = unavailable && blocked === 'limit' ? 'Weekly limit reached' : label;
   const classNames = { root: styles.action, section: styles.section, label: styles.label };
   const close = () => {
     fetcher.reset();

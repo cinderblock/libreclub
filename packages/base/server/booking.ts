@@ -9,7 +9,10 @@ import { hasRoom, pastCutoff } from './allowance';
 
 export type BookResult =
   | { ok: true; status: 'booked' | 'waitlisted' }
-  | { ok: false; reason: 'already-booked' | 'not-found' | 'cancelled' | 'started' | 'hosting' | 'week-used' };
+  | {
+      ok: false;
+      reason: 'already-booked' | 'not-found' | 'cancelled' | 'started' | 'hosting' | 'week-used' | 'unpaid';
+    };
 
 /**
  * Whether a session is still far enough off to move people up without asking them. `now` is an SQL parameter.
@@ -53,7 +56,8 @@ const memberIds = (result: D1Result | undefined) =>
 
 /**
  * Takes a free spot, or a place on the waitlist. Someone already waiting takes the spot they were offered.
- * A session's host can't take a spot in it, or wait for one. Neither can someone who has used up that week.
+ * A session's host can't take a spot in it, or wait for one. Neither can someone who has used up that week, or
+ * who is only paid through an earlier day.
  */
 export async function book(db: D1Database, sessionId: number, memberId: string, now: Date): Promise<BookResult> {
   const [taken, added] = await db.batch<{ status: 'booked' | 'waitlisted' }>([
@@ -89,16 +93,24 @@ export async function book(db: D1Database, sessionId: number, memberId: string, 
   const session = await db
     .prepare(
       `SELECT s.status, s.starts_at AS startsAt, s.host_id AS hostId, ${hasRoom('?2', 's')} AS room,
+         (SELECT paid_through < s.local_date FROM member WHERE id = ?2) AS unpaid,
          (SELECT status FROM booking WHERE session_id = ?1 AND member_id = ?2 AND status <> 'cancelled') AS mine
        FROM session s WHERE s.id = ?1`,
     )
     .bind(sessionId, memberId)
-    .first<{ status: string; startsAt: number; hostId: string | null; room: number; mine: string | null }>();
+    .first<{
+      status: string;
+      startsAt: number;
+      hostId: string | null;
+      room: number;
+      unpaid: number | null;
+      mine: string | null;
+    }>();
   if (!session) return { ok: false, reason: 'not-found' };
   if (session.status === 'cancelled') return { ok: false, reason: 'cancelled' };
   if (session.startsAt <= now.getTime()) return { ok: false, reason: 'started' };
   if (session.hostId === memberId) return { ok: false, reason: 'hosting' };
-  if (session.mine !== 'booked' && !session.room) return { ok: false, reason: 'week-used' };
+  if (session.mine !== 'booked' && !session.room) return { ok: false, reason: session.unpaid ? 'unpaid' : 'week-used' };
   // Someone else took the open spot first.
   if (session.mine === 'waitlisted') return { ok: true, status: 'waitlisted' };
   return { ok: false, reason: 'already-booked' };

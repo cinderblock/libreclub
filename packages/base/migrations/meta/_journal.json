@@ -50,6 +50,13 @@
       "when": 1798363894378,
       "tag": "0006_check_in",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798364075499,
+      "tag": "0007_paid_through",
+      "breakpoints": true
     }
   ]
 }

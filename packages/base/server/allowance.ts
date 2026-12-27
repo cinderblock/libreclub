@@ -19,11 +19,16 @@ export interface Allowance {
 const firstDay = (date: string, weekStart: string) =>
   `date(${date}, '-' || ((strftime('%w', ${date}) + 7 - ${weekStart} % 7) % 7) || ' days')`;
 
-/** Whether a member can have this session on top of the others they have that week. `member` and `session` are SQL. */
+/**
+ * Whether a member can have this session: it's no later than the day they're paid through, and fits with the others
+ * they have that week. `member` and `session` are SQL.
+ */
 export const hasRoom = (member: string, session: string) => {
   const first = firstDay(`${session}.local_date`, 'owner.week_start');
   return `EXISTS (
-    SELECT 1 FROM member owner WHERE owner.id = ${member} AND (owner.weekly_limit IS NULL OR owner.weekly_limit > (
+    SELECT 1 FROM member owner WHERE owner.id = ${member}
+      AND (owner.paid_through IS NULL OR ${session}.local_date <= owner.paid_through)
+      AND (owner.weekly_limit IS NULL OR owner.weekly_limit > (
       SELECT count(DISTINCT held.session_id) FROM booking held JOIN session taken ON taken.id = held.session_id
       WHERE held.member_id = owner.id AND held.session_id <> ${session}.id AND taken.status = 'scheduled'
         AND (held.status = 'booked' OR held.counts = 1)
@@ -33,6 +38,10 @@ export const hasRoom = (member: string, session: string) => {
 /** Whether the time to cancel and get the session back has passed. `session` and `now` are SQL. */
 export const pastCutoff = (session: string, now: string) =>
   `(${session}.starts_at - coalesce((SELECT cancel_hours FROM club_settings), ${newClub.cancelHours}) * 3600000 <= ${now})`;
+
+/** Without the weekday, such as "January 5". */
+export const longDate = (date: string) =>
+  new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(date));
 
 export interface Week {
   /** Club-local dates, YYYY-MM-DD. The last day is part of the week. */

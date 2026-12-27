@@ -1,7 +1,7 @@
 import { Anchor, Badge, Button, Card, Group, SegmentedControl, Stack, Text, Title } from '@mantine/core';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { data, isRouteErrorResponse, Link, useNavigate, useNavigation } from 'react-router';
-import { cancelTerms, weekOf, weeksBetween, type CancelTerms } from '../../server/allowance';
+import { cancelTerms, longDate, weekOf, weeksBetween, type CancelTerms } from '../../server/allowance';
 import { CHECK_IN_EARLY, keptTrack } from '../../server/attendance';
 import { beforeCancelling, book, cancelBooking, promotes, reachedMinimum, type BookResult } from '../../server/booking';
 import { appContext, type App } from '../../server/context';
@@ -48,6 +48,8 @@ interface Listed extends Omit<Row, 'hosting' | 'promotes' | 'counted'>, CancelTe
   minutes: number;
   started: boolean;
   ended: boolean;
+  /** After the day the viewer is paid through. */
+  unpaid: boolean;
   /** For staff, while people are arriving. */
   checkIn: boolean;
 }
@@ -174,6 +176,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
       started: row.startsAt <= now.getTime(),
       ended: row.endsAt <= now.getTime(),
       came: isStaff(viewer) ? row.came : null,
+      unpaid: viewer.paidThrough !== null && row.localDate > viewer.paidThrough,
       checkIn:
         isStaff(viewer) &&
         row.status === 'scheduled' &&
@@ -217,7 +220,11 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     zone: zoneName(club.timeZone),
     allowance: allowance
       .filter(week => week.last >= today)
-      .map(week => ({ ...week, bookable: week.first <= lastBookable })),
+      .map(week => ({
+        ...week,
+        bookable: week.first <= lastBookable && (viewer.paidThrough === null || week.first <= viewer.paidThrough),
+      })),
+    paidThrough: viewer.paidThrough ? { date: viewer.paidThrough, long: longDate(viewer.paidThrough) } : null,
     cancelHours: club.cancelHours,
     weeksAhead: DAYS_AHEAD / 7,
   };
@@ -239,7 +246,10 @@ export async function clientLoader({ serverLoader }: Route.ClientLoaderArgs): Pr
 // Also for the page the server sent, so there's always something to fall back on.
 clientLoader.hydrate = true as const;
 
-const problems: Record<Exclude<Extract<BookResult, { ok: false }>['reason'], 'hosting' | 'week-used'>, string> = {
+const problems: Record<
+  Exclude<Extract<BookResult, { ok: false }>['reason'], 'hosting' | 'week-used' | 'unpaid'>,
+  string
+> = {
   'already-booked': 'You already have a spot.',
   'not-found': 'This is no longer on the schedule.',
   cancelled: 'This has been cancelled.',
@@ -269,6 +279,8 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Bo
       const { host, session } = app.club.words;
       if (result.reason === 'hosting') return { problem: `You’re the ${host.one} for this ${session.one}.` };
       if (result.reason === 'week-used') return { problem: `You’ve used all your ${session.many} for that week.` };
+      if (result.reason === 'unpaid')
+        return { problem: `You’re paid through ${longDate(viewer.paidThrough!)}. Renew to book after that.` };
       return { problem: problems[result.reason] };
     }
     case 'cancel': {
@@ -422,7 +434,9 @@ function SessionCard({ session, usedUp, staff }: { session: Listed; usedUp: bool
           Cancelled
         </Badge>
       )}
-      {scheduled && !session.started && <BookButton booking={booking} usedUp={usedUp} />}
+      {scheduled && !session.started && (
+        <BookButton booking={booking} blocked={session.unpaid ? 'unpaid' : usedUp ? 'limit' : undefined} />
+      )}
     </Card>
   );
 }
@@ -516,7 +530,8 @@ function NothingLeft({ days, past }: { days: Day[]; past: boolean }) {
 
 export default function Schedule({ loaderData }: Route.ComponentProps) {
   const { weeks, back, earlier, more, closed, staff, zone, allowance, cancelHours, weeksAhead }: Loaded = loaderData;
-  const { failed = false }: Loaded = loaderData;
+  const { paidThrough, failed = false }: Loaded = loaderData;
+  const unpaid = (date: string) => paidThrough !== null && date > paidThrough.date;
   const { words } = useClub();
   const [view, setView] = useState<View>(loaderData.view);
   const [wide, setWide] = useState(loaderData.wide);
@@ -596,11 +611,12 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
             const times = [
               ...new Set(days.flatMap(day => [...day.sessions, ...day.later]).map(session => session.minutes)),
             ].sort((a, b) => a - b);
-            // Where the member's weeks can't be booked yet. The bars stop there, so another one says why.
+            // Where the member can't book, or can't yet. The bars stop there, so another one says why.
             const stops = days.findIndex(day => {
               const week = limitFor(day.date);
-              return week && !bookable.has(week.first);
+              return unpaid(day.date) || (week && !bookable.has(week.first));
             });
+            const stopsUnpaid = stops >= 0 && unpaid(days[stops]!.date);
             const barred = stops >= 0 || days.some(day => bookable.has(limitFor(day.date)?.first ?? ''));
             return (
               <div key={first} className={styles.week} data-row data-bars={barred || undefined}>
@@ -635,18 +651,18 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                             <WeekHeading
                               className={`${styles.row} ${styles.listOnly}`}
                               range={`${shown.firstDay} – ${shown.lastDay}`}
-                              note="Not open yet"
+                              note={unpaid(shown.first) ? `You’re paid through ${paidThrough!.long}` : 'Not open yet'}
                             />
                           ))}
                         {begins && (shown.last <= lastDay || !more) && (
                           <NothingLeft days={all.filter(other => limitFor(other.date) === shown)} past={back > 0} />
                         )}
-                        {starts && counted && (
+                        {starts && counted && !unpaid(day.date) && (
                           <WeekBar
                             className={styles.bar}
                             week={shown}
                             column={column + 1}
-                            days={days.filter(other => limitFor(other.date) === shown).length}
+                            days={days.filter(other => limitFor(other.date) === shown && !unpaid(other.date)).length}
                             continued={!begins}
                             startsHere={shown.first >= first}
                             endsHere={shown.last <= days[6]!.date}
@@ -657,9 +673,12 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                             className={styles.bar}
                             column={column + 1}
                             startsHere={
-                              shown?.first === day.date && bookable.has(limitFor(dayBefore(day.date))?.first ?? '')
+                              stopsUnpaid
+                                ? !unpaid(dayBefore(day.date))
+                                : shown?.first === day.date && bookable.has(limitFor(dayBefore(day.date))?.first ?? '')
                             }
                             weeksAhead={weeksAhead}
+                            paidThrough={stopsUnpaid ? paidThrough!.long : null}
                           />
                         )}
                         <DaySection

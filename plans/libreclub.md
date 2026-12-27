@@ -85,6 +85,7 @@ Cameron's request (2026-12-26): members often get a number of sessions a week, a
 - **Coming back after a late cancel is free,** because each session counts once.
 - **Waiting doesn't count until it turns into a spot.** The waitlist passes over anyone who has used up that week. Whoever is moved up after the cutoff can still cancel for free (`free_cancel`), because nobody asked them.
 - **Limits apply only to new bookings.** Lowering one never removes a booking.
+- **Paid through** (Cameron, 2026-12-27): staff can give a member a last day they can book (`member.paid_through`, empty for no end). It's checked in the same SQL as the limit (`hasRoom`), so the waitlist also passes them over. Spots they already have stay, and the date moves only when staff change it: the app takes no payments.
 - **Not built:** a different cutoff for one weekly session, named plans, and carrying unused sessions over.
 
 ## Schedule views
@@ -94,7 +95,7 @@ Cameron's request (2026-12-26): the schedule should look like an endless weekly 
 - **Three views, one page:** a calendar with seven days side by side, a compact one, and a list. In the calendar, each start time of the week has its own row, so 9 AM is never beside noon (Cameron, 2026-12-27). Compact closes the gaps. `schedule.module.css` turns one into the other, so there's nothing to load when switching. Below 72em it's always the list.
 - **The choice is a cookie** (`schedule-view`), so the server sends the right view at once.
 - **Every row starts on Monday,** and a member's own week is a bar over the days it covers, with how many they have left (Cameron, 2026-12-26). It goes on in the next row, like a long event in a calendar. The list is still divided by the member's own weeks. Rows used to start where the member's week did, so the demo's calendar started on a different day every night.
-- **Where the bars stop, a dashed one says why** (Cameron, 2026-12-27). The only reason so far is that booking isn't open yet. Paid-through dates would be another, but the app doesn't have them.
+- **Where the bars stop, a dashed one says why** (Cameron, 2026-12-27). Either booking isn't open yet, or it's after the day the member is paid through.
 - **A weekday that never has anything is a narrow strip** (Cameron, 2026-12-27). `closedWeekdays` finds it from the series and the sessions, so there's no setting to keep. A button widens it, and the browser remembers. The strip stays so that the dates still run on.
 - **Scrolling adds weeks,** by changing `?weeks=` in the address. Going back returns to the same place. It stops at a year, or when no series goes on.
 - **Past the four weeks that can be booked,** sessions come from the series (`planned` in `server/schedule.ts`) and say when booking opens. They aren't in the database yet.

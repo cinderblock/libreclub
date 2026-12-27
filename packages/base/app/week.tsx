@@ -213,11 +213,13 @@ interface StopProps {
   /** Whether the last bar ended right before it. In later rows, it only goes on. */
   startsHere: boolean;
   weeksAhead: number;
+  /** The day the member is paid through, when that's the reason. */
+  paidThrough: string | null;
   className?: string;
 }
 
 /** Takes over where the bars stop, to the end of the row, and says why there are no more. */
-export function StopBar({ column, startsHere, weeksAhead, className = '' }: StopProps) {
+export function StopBar({ column, startsHere, weeksAhead, paidThrough, className = '' }: StopProps) {
   return (
     <div
       className={`${styles.bar} ${styles.stop} ${className}`}
@@ -227,9 +229,11 @@ export function StopBar({ column, startsHere, weeksAhead, className = '' }: Stop
       aria-hidden={!startsHere || undefined}
     >
       <Text size="sm" truncate>
-        Not open yet
+        {paidThrough ? `Paid through ${unbroken(paidThrough)}` : 'Not open yet'}
         <span className={styles.why}>
-          . Booking opens {weeksAhead} {weeksAhead === 1 ? 'week' : 'weeks'} ahead.
+          {paidThrough
+            ? '. Renew to book after that.'
+            : `. Booking opens ${weeksAhead} ${weeksAhead === 1 ? 'week' : 'weeks'} ahead.`}
         </span>
       </Text>
     </div>

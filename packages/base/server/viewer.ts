@@ -13,6 +13,8 @@ export interface Viewer {
   /** See `Allowance`. */
   weeklyLimit: number | null;
   weekStart: number;
+  /** The last club-local date they can book. Null for no end. */
+  paidThrough: string | null;
   /** This sign-in, which notifications on this device belong to. */
   authSessionId: string;
 }
@@ -36,7 +38,7 @@ async function identify(context: Context, request: Request, page: URL): Promise<
   const { id, name, email } = response.user;
   const [row] = await db.select().from(member).where(eq(member.id, id));
   if (!row) throw data('This account is not a member.', { status: 403 });
-  const { role, showOnLists, reminderMinutes, weeklyLimit, weekStart } = row;
+  const { role, showOnLists, reminderMinutes, weeklyLimit, weekStart, paidThrough } = row;
   context.set(viewerContext, {
     id,
     name,
@@ -46,6 +48,7 @@ async function identify(context: Context, request: Request, page: URL): Promise<
     reminderMinutes,
     weeklyLimit,
     weekStart,
+    paidThrough,
     authSessionId: response.session.id,
   });
   return headers.getSetCookie();

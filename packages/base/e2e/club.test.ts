@@ -371,7 +371,7 @@ test('the owner cancels a class and everyone in it hears about it', async () => 
 test('cancelling late asks first, and still counts toward the week', async () => {
   await owner.goto('/manage/members');
   await owner.waitForLoadState('networkidle');
-  await owner.getByRole('button', { name: 'Change the weekly limit for Ana' }).click();
+  await owner.getByRole('button', { name: /^Change the weekly limit .* for Ana$/ }).click();
   await owner.getByLabel('a week', { exact: false }).first().fill('2');
   await owner.getByText('Thu', { exact: true }).click();
   await shot(owner, 'member-week');
@@ -406,6 +406,28 @@ test('cancelling late asks first, and still counts toward the week', async () =>
   await ana.getByRole('button', { name: 'Yes, cancel' }).click();
   await expect(ana.getByText('Cancelled late, so it still counts')).toBeVisible();
   await expect(week).toHaveAttribute('data-left', '1');
+});
+
+test('a member books up to the day they are paid through', async () => {
+  // The calendar needs a wide screen.
+  const phone = ana.viewportSize()!;
+  await ana.setViewportSize({ width: 1440, height: 900 });
+  await ana.goto('/schedule?weeks=6');
+  await expect(ana.locator('[data-stop][data-starts]')).toHaveText('Not open yet. Booking opens 4 weeks ahead.');
+
+  await owner.goto('/manage/members');
+  await owner.waitForLoadState('networkidle');
+  await owner.getByRole('button', { name: /^Change the weekly limit .* for Ana$/ }).click();
+  await owner.getByLabel('Paid through').fill('2020-01-05');
+  await owner.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(owner.getByText('Was paid through Jan 5, 2020')).toBeVisible();
+
+  await ana.reload();
+  await expect(ana.locator('[data-stop]').first()).toHaveText('Paid through January 5. Renew to book after that.');
+  await ana.setViewportSize(phone);
+  await expect(ana.getByRole('button', { name: /^Book:/ })).toHaveCount(0);
+  await expect(ana.getByRole('button', { name: /^Not paid yet:/ }).first()).toBeVisible();
+  await shot(ana, 'unpaid');
 });
 
 test('the owner writes a website, publishes it, and turns it off', async ({ browser }) => {

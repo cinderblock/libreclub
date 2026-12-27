@@ -73,12 +73,12 @@ const problems = [
   { from: 14, topic: 'cleaning', text: 'The straps in the back could use a wash.', hoursAgo: 70, fixed: true },
 ];
 
-/** The member's new week starts in three days, so both weeks show on the schedule. */
+/** The member's new week starts in three days, so both weeks show on the schedule. They're paid for most of it. */
 function limitMember(db: D1Database, club: DemoClub, now: Date) {
-  const { dayOfWeek } = Temporal.PlainDate.from(clubToday(club.timeZone, now)).add({ days: 3 });
+  const today = Temporal.PlainDate.from(clubToday(club.timeZone, now));
   return db
-    .prepare(`UPDATE member SET weekly_limit = 3, week_start = ?2 WHERE id = ?1`)
-    .bind(visitors.member.id, dayOfWeek);
+    .prepare(`UPDATE member SET weekly_limit = 3, week_start = ?2, paid_through = ?3 WHERE id = ?1`)
+    .bind(visitors.member.id, today.add({ days: 3 }).dayOfWeek, today.add({ days: 24 }).toString());
 }
 
 const seeded = (db: D1Database) => db.prepare(`SELECT 1 FROM auth_user WHERE id = ?`).bind(visitors.owner.id).first();

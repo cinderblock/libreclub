@@ -114,6 +114,8 @@ export const member = sqliteTable('member', {
   weeklyLimit: integer('weekly_limit'),
   /** The ISO weekday their weeks start on, Monday = 1. */
   weekStart: integer('week_start').notNull().default(1),
+  /** The last club-local date they can book, YYYY-MM-DD. Null for no end. */
+  paidThrough: text('paid_through'),
   createdAt: timestamp('created_at').notNull().default(now),
 });
 

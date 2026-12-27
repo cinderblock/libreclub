@@ -1,0 +1,1 @@
+ALTER TABLE `member` ADD `paid_through` text;

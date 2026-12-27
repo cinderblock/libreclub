@@ -18,6 +18,7 @@ import { useState } from 'react';
 import { data, Form, useFetcher, useNavigation } from 'react-router';
 import { z } from 'zod';
 import { appContext } from '../../server/context';
+import { clubToday } from '../../server/schedule';
 import { authUser, member, roles, type Role } from '../../server/schema';
 import { requireStaff, viewerContext } from '../../server/viewer';
 import { useFormKey } from '../form-key';
@@ -38,11 +39,13 @@ export async function loader({ context }: Route.LoaderArgs) {
       role: member.role,
       weeklyLimit: member.weeklyLimit,
       weekStart: member.weekStart,
+      paidThrough: member.paidThrough,
     })
     .from(member)
     .innerJoin(authUser, eq(authUser.id, member.id))
     .orderBy(authUser.name);
-  return { people, viewer: { id: viewer.id, owner: viewer.role === 'owner' } };
+  const today = clubToday(context.get(appContext).club.timeZone, new Date());
+  return { people, today, viewer: { id: viewer.id, owner: viewer.role === 'owner' } };
 }
 
 const newMember = z.object({
@@ -57,6 +60,10 @@ const week = z.object({
     .transform(() => null)
     .or(z.coerce.number().int('Enter a whole number.').min(1, 'Enter at least 1.').max(50, 'Enter 50 or less.')),
   weekStart: z.coerce.number().int().min(1).max(7),
+  paidThrough: z
+    .literal('')
+    .transform(() => null)
+    .or(z.iso.date('Enter a date.')),
 });
 
 export async function action({ context, request }: Route.ActionArgs) {
@@ -140,6 +147,7 @@ function RolePicker({ id, name, role }: { id: string; name: string; role: Role }
   );
 }
 
+const fullDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 interface WeekProps {
@@ -147,10 +155,12 @@ interface WeekProps {
   name: string;
   weeklyLimit: number | null;
   weekStart: number;
+  paidThrough: string | null;
+  today: string;
 }
 
-/** How many sessions someone gets each week, and the day their week starts. */
-function WeekLimit({ id, name, weeklyLimit, weekStart }: WeekProps) {
+/** How many sessions someone gets each week, the day their week starts, and until when. */
+function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, today }: WeekProps) {
   const fetcher = useFetcher<typeof action>();
   const { words } = useClub();
   const [open, setOpen] = useState(false);
@@ -162,12 +172,17 @@ function WeekLimit({ id, name, weeklyLimit, weekStart }: WeekProps) {
           {weeklyLimit === null
             ? 'No weekly limit'
             : `${weeklyLimit} ${weeklyLimit === 1 ? words.session.one : words.session.many} a week, starting ${weekdays[weekStart - 1]}`}
+          {paidThrough && (
+            <>
+              . {paidThrough < today ? 'Was paid' : 'Paid'} through {unbroken(fullDate.format(new Date(paidThrough)))}
+            </>
+          )}
         </Text>
         <Button
           size="compact-sm"
           variant="subtle"
           onClick={() => setOpen(true)}
-          aria-label={`Change the weekly limit for ${name}`}
+          aria-label={`Change the weekly limit and paid-through date for ${name}`}
         >
           Change
         </Button>
@@ -210,6 +225,13 @@ function WeekLimit({ id, name, weeklyLimit, weekStart }: WeekProps) {
             </Group>
           </Chip.Group>
         </Input.Wrapper>
+        <TextInput
+          type="date"
+          label="Paid through"
+          description={`They can’t book ${words.session.many} after this day. Leave empty for no end.`}
+          name="paidThrough"
+          defaultValue={paidThrough ?? ''}
+        />
         <Group gap="xs">
           <Button type="submit" loading={fetcher.state !== 'idle'}>
             Save
@@ -224,7 +246,7 @@ function WeekLimit({ id, name, weeklyLimit, weekStart }: WeekProps) {
 }
 
 export default function ManageMembers({ loaderData, actionData }: Route.ComponentProps) {
-  const { people, viewer } = loaderData;
+  const { people, today, viewer } = loaderData;
   const { words } = useClub();
   const formKey = useFormKey(actionData?.added?.id);
   const busy = useNavigation().state !== 'idle';
@@ -267,7 +289,7 @@ export default function ManageMembers({ loaderData, actionData }: Route.Componen
             )}
           </Group>
           <Box mt="sm">
-            <WeekLimit {...person} />
+            <WeekLimit {...person} today={today} />
           </Box>
         </Card>
       ))}

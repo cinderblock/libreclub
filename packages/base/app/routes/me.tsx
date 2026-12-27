@@ -3,7 +3,7 @@ import { desc, eq } from 'drizzle-orm';
 import { useState } from 'react';
 import { data, Form, Link, useNavigation, useRevalidator } from 'react-router';
 import { z } from 'zod';
-import { cancelTerms, weeksBetween } from '../../server/allowance';
+import { cancelTerms, longDate, weeksBetween } from '../../server/allowance';
 import { appContext } from '../../server/context';
 import { noticeKinds, reminderTimes, type NoticeKind } from '../../server/notices';
 import { FEEDBACK_DAYS } from '../../server/reports';
@@ -87,6 +87,7 @@ export async function loader({ context }: Route.LoaderArgs) {
       added: createdAt && added.format(createdAt),
     })),
     allowance: await weeksBetween(d1, viewer, today, today),
+    paidThrough: viewer.paidThrough && longDate(viewer.paidThrough),
     cancelHours: club.cancelHours,
     upcoming: results.map(row => ({
       ...row,
@@ -208,7 +209,7 @@ function Passkeys({ passkeys }: { passkeys: Route.ComponentProps['loaderData']['
 }
 
 export default function Me({ loaderData, actionData }: Route.ComponentProps) {
-  const { viewer, passkeys, upcoming, past, choices, pushKey, allowance, cancelHours } = loaderData;
+  const { viewer, passkeys, upcoming, past, choices, pushKey, allowance, cancelHours, paidThrough } = loaderData;
   const [week] = useWeeks(allowance, []);
   const { words, demo } = useClub();
   const busy = useNavigation().state !== 'idle';
@@ -221,6 +222,7 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
           <CancelRule hours={cancelHours} />
         </Stack>
       )}
+      {paidThrough && <Text>You’re paid through {unbroken(paidThrough)}.</Text>}
       <Stack component="section" gap="xs">
         <Title order={2} size="h4">
           Your {words.session.many}

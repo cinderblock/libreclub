@@ -113,6 +113,27 @@ describe('a weekly limit', () => {
     expect(await book(db, last, 'a', NOW)).toEqual({ ok: false, reason: 'week-used' });
   });
 
+  it('stops at the day a member is paid through, on the waitlist too', async () => {
+    await addMembers('a', 'b', 'c');
+    const paid = (id: string, date: string | null) =>
+      db.prepare(`UPDATE member SET paid_through = ?2 WHERE id = ?1`).bind(id, date).run();
+    await paid('a', '2026-06-03');
+    const [last, after] = [await on(2, 1), await on(3, 1)];
+    expect(await book(db, last, 'a', NOW)).toEqual({ ok: true, status: 'booked' });
+    expect(await book(db, after, 'a', NOW)).toEqual({ ok: false, reason: 'unpaid' });
+    // They were waiting before the date was set, so the spot goes to the next person.
+    for (const id of ['c', 'a', 'b']) {
+      await paid(id, null);
+      await book(db, after, id, NOW);
+    }
+    await paid('a', '2026-06-03');
+    await cancelBooking(db, after, 'c', NOW);
+    expect(await statuses(after)).toEqual({ a: 'waitlisted', b: 'booked' });
+    // Nothing they already have is taken away.
+    await paid('a', '2026-06-01');
+    expect(await statuses(last)).toEqual({ a: 'booked' });
+  });
+
   it('uses the club’s own cutoff', async () => {
     await addMembers('a');
     await limit('a', 1);
