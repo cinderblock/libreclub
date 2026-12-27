@@ -13,7 +13,8 @@ Each club runs its own copy, on its own Cloudflare account and domain, under its
 - **Booking:** a spot can't be double-booked. When one opens, the person who has waited longest gets it. Close to the start, everyone waiting is told instead, and the first to tap takes it.
 - **An app on phones:** members can add the site to their Home Screen, under the club's own name and icon.
 - **Notifications:** off the waitlist, a spot opening, a cancellation and its reason, and reminders. Hosts hear when enough people have booked, and get feedback. Everyone picks push, email, both, or neither for each kind.
-- **Insights for owners:** which days and times are full, which are quiet, how often people were left waiting, and what to change about it.
+- **Check-in:** staff tap who came, right on the session's page.
+- **Insights for owners:** which days and times are full, which are quiet, how often people were left waiting or didn't come, and what to change about it.
 - **Problem reports:** a member reports a leaky faucet or missing towels, the owners hear about it, and the member hears when it's fixed.
 - **Privacy:** members' names are hidden from other members unless they choose to share them.
 - **Your club's look and words:** an owner sets the name, logo, and color in the app, and can call sessions "classes" and hosts "coaches". Any color works, because text adjusts to stay readable.

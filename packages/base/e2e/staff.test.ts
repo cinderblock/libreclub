@@ -1,14 +1,5 @@
-import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
-
-const shot = (page: Page, name: string, fullPage = true) =>
-  page.screenshot({ path: path.join(import.meta.dirname, `.run/demo/${name}.png`), fullPage });
-
-async function lookAround(page: Page, as: string) {
-  await page.goto('/sign-in');
-  await page.getByRole('button', { name: `Look around as ${as}` }).click();
-  await expect(page.getByRole('heading', { name: 'Schedule' })).toBeVisible();
-}
+import { expect, test } from '@playwright/test';
+import { lookAround, shot } from './demo-visit';
 
 test('staff look back at earlier weeks, and members can’t', async ({ browser, baseURL }) => {
   test.slow();
@@ -23,7 +14,8 @@ test('staff look back at earlier weeks, and members can’t', async ({ browser, 
     // The newest of the weeks that were added, with the rest above it.
     await expect(page.getByRole('heading', { name: 'Last week' })).toBeInViewport();
     await expect(page.locator('[data-row]').first()).not.toBeInViewport();
-    await expect(page.getByText(/^\d+ of \d+ booked/).first()).toBeVisible();
+    const past = page.locator('.mantine-Card-root').filter({ hasText: /\d+ of \d+ booked, \d+ came/ });
+    await expect(past.first()).toBeVisible();
     await shot(page, `look-back-${size}`, false);
     await lookAround(page, 'a member');
     await page.goto('/schedule?back=4');
@@ -53,4 +45,23 @@ test('the owner sees which classes are full and which are quiet, and coaches can
   await shot(page, 'insights-wide-dark');
   await lookAround(page, 'a coach');
   expect((await page.request.get('/manage/insights')).status()).toBe(403);
+});
+
+test('a coach checks people in, and can take it back', async ({ page }) => {
+  await lookAround(page, 'a coach');
+  await page.goto('/schedule?back=1');
+  const past = page.locator('.mantine-Card-root').filter({ hasText: /\d+ came/ });
+  await page.goto((await past.first().getByRole('link').first().getAttribute('href'))!);
+  await page.waitForLoadState('networkidle');
+  const count = page.getByRole('heading', { name: /^Who’s here\?/ });
+  const before = await count.innerText();
+  const box = page.getByRole('checkbox', { checked: true }).first();
+  const name = await box.evaluate((input: HTMLInputElement) => input.labels![0]!.textContent);
+  const person = page.getByRole('checkbox', { name: name! });
+  await person.click();
+  await expect(person).not.toBeChecked();
+  await expect(count).not.toHaveText(before);
+  await shot(page, 'check-in');
+  await person.click();
+  await expect(count).toHaveText(before);
 });

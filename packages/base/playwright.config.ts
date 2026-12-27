@@ -16,8 +16,9 @@ export default defineConfig({
     { name: 'demo', testMatch: 'demo.test.ts', use: { baseURL: 'http://localhost:5292' } },
     // On the demo too, which includes every module. Its own server, because the tests change things.
     { name: 'gym', testDir: '../gym/e2e', use: { baseURL: 'http://localhost:5296' } },
-    // Only looks, so it can share that server.
+    // These two can share that server, because neither depends on what the other changes.
     { name: 'staff', testMatch: 'staff.test.ts', use: { baseURL: 'http://localhost:5296' } },
+    { name: 'calendar', testMatch: 'calendar.test.ts', use: { baseURL: 'http://localhost:5296' } },
     { name: 'site', testMatch: 'site.test.ts', use: { baseURL: 'http://localhost:5295' } },
   ],
   webServer: [

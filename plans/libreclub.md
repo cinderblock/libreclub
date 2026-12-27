@@ -109,10 +109,18 @@ Cameron's request (2026-12-27): help an owner decide about staffing and scheduli
 - **It starts with what to do.** "Worth a look" names the weekly sessions that are full with people left waiting, mostly empty, or short of their minimum, and the nearest time that day with room. Then days, times, weeks, hosts, and every weekly session.
 - **Rules** (`server/insights.ts`): at least 3 times in the period. Too full means sold out half the time or more, with at least one person left waiting on average. Quiet means under 40% booked. Short means under the minimum a third of the time or more. "Near" is within 3 hours.
 - **Whole weeks up to yesterday,** so each weekday counts equally often. The weeks before are shown only if the club had a schedule all along.
-- **It counts bookings, not visits,** and the page says so. No-shows need attendance check-in first.
+- **It counts bookings, not visits,** and the page says so. No-shows appear once staff check people in (see "Check-in").
 - **`booking.gave_up_spot`** tells a cancelled spot from someone leaving the waitlist. Cancellations from before it existed aren't counted as late.
 - **Blue shades, not the club's color,** because a pale color would leave no difference between full and empty.
-- **Not built:** no-shows, members who stopped coming, and a weekly email.
+- **Not built:** members who stopped coming, and a weekly email.
+
+## Check-in
+
+Cameron's yes (2026-12-27): coaches tap who showed up, which makes no-shows known.
+
+- **On the session's page, for staff,** the list of who booked becomes a list to tap, from 30 minutes before the start and with no end, so a mistake can be fixed later. The schedule links to it while it's on.
+- **No-shows count only when someone kept track:** at least one person checked in, or staff pressed "Nobody came" (`keptTrack` in `server/attendance.ts`). A forgotten check-in isn't a room full of no-shows.
+- **Not built:** people who come without booking, members checking themselves in, and anything that happens to a no-show.
 
 ## Load speed
 
@@ -143,7 +151,8 @@ Cameron's request (2026-12-27): help an owner decide about staffing and scheduli
 - [x] Notifications by push and email, with a choice for each kind (`server/notices.ts`), reminders, minimum sign-ups, cancellation reasons, feedback, and problem reports (2026-12-26)
 - [x] Weekly limits and the cancellation cutoff (see "Weekly limits")
 - [ ] A cutoff for booking
-- [ ] Editing a series, one-off sessions, attendance check-in
+- [x] Check-in and no-shows
+- [ ] Editing a series, one-off sessions
 - [ ] Removing or pausing a member, plans tracked by staff, photo, emergency contact
 - [x] Gym module: daily workout, scores, personal records, leaderboards (see "Gym module")
 - [ ] Import from other gym software

@@ -30,6 +30,7 @@ const clock = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-dig
 const at = (minutes: number) => unbroken(clock.format(minutes * 60_000).replace('\u202f', ' '));
 const monthDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
+const share = (part: number, whole: number) => `${Math.round((part / whole) * 100)}%`;
 const percent = (totals: Totals) => `${Math.round(fill(totals) * 100)}%`;
 const each = (total: number, times: number) => {
   const average = total / times;
@@ -81,6 +82,12 @@ function IdeaCard({ idea }: { idea: Idea }) {
       label: 'Mostly empty',
       fact: `On average, ${each(slot.booked, slot.sessions)} of ${each(slot.spots, slot.sessions)} spots booked.`,
       idea: 'Try another time, or drop it.',
+    },
+    missed: {
+      sign: '!',
+      label: 'Many no-shows',
+      fact: `${share(slot.missed, slot.expected)} of people who booked didn’t come.`,
+      idea: 'Ask your regulars why. Their spots could have gone to someone else.',
     },
   };
   const { sign, label, fact, idea: next } = advice[idea.kind];
@@ -214,7 +221,7 @@ export default function ManageInsights({ loaderData }: Route.ComponentProps) {
       <Stack gap="xs">
         <Title order={1}>Insights</Title>
         <Text size="sm" c="dimmed">
-          Up to yesterday. Counts who booked, not who showed up.
+          Up to yesterday. People who booked but didn’t come still count as booked.
         </Text>
         <Group>
           <SegmentedControl
@@ -248,12 +255,26 @@ export default function ManageInsights({ loaderData }: Route.ComponentProps) {
               }
               before={than(({ late }) => count(late))}
             />
+            {totals.expected > 0 && (
+              <Stat
+                value={share(totals.missed, totals.expected)}
+                label="of people booked didn’t come"
+                before={than(({ missed, expected }) => (expected ? share(missed, expected) : 'Unknown'))}
+              />
+            )}
           </div>
+
+          {totals.expected === 0 && (
+            <Text size="sm">
+              To see no-shows too, have {host.many} check people in. On the schedule, open a {session.one} from 30
+              minutes before it starts.
+            </Text>
+          )}
 
           <Stack gap="sm">
             <Heading title="Worth a look">
-              The weekly {session.many} that stand out most: full with people waiting, mostly empty, or short of their
-              minimum.
+              The weekly {session.many} that stand out most: full with people waiting, mostly empty, short of their
+              minimum, or with many no-shows.
             </Heading>
             {ideas.length === 0 ? (
               <Text>Nothing stands out.</Text>
@@ -326,6 +347,7 @@ export default function ManageInsights({ loaderData }: Route.ComponentProps) {
                     <th scope="col">Booked</th>
                     <th scope="col">Times full</th>
                     <th scope="col">Left waiting</th>
+                    {totals.expected > 0 && <th scope="col">No-shows</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -333,7 +355,7 @@ export default function ManageInsights({ loaderData }: Route.ComponentProps) {
                     <Fragment key={slot.key}>
                       {slots[i - 1]?.weekday !== slot.weekday && (
                         <tr>
-                          <th scope="colgroup" colSpan={4} className={styles.group}>
+                          <th scope="colgroup" colSpan={5} className={styles.group}>
                             {dayName(slot.weekday)}
                           </th>
                         </tr>
@@ -353,6 +375,7 @@ export default function ManageInsights({ loaderData }: Route.ComponentProps) {
                           {slot.full} of {slot.sessions}
                         </td>
                         <td>{slot.waiting ? each(slot.waiting, slot.sessions) : '–'}</td>
+                        {totals.expected > 0 && <td>{slot.expected ? share(slot.missed, slot.expected) : '–'}</td>}
                       </tr>
                     </Fragment>
                   ))}

@@ -25,6 +25,7 @@ function weekly(title: string, time: string, weekday: number, change: Partial<He
       booked: 6,
       waiting: 0,
       late: 0,
+      came: null,
       current: 1,
       ...change,
     };
@@ -59,6 +60,15 @@ describe('insights', () => {
       ['quiet', 'Quiet'],
       ['short', 'Short'],
     ]);
+  });
+
+  it('finds where people book and don’t come, if staff kept track often enough', () => {
+    const { ideas, totals } = look(weekly('Missed', '06:00', 1, { came: 4 }), weekly('Fine', '07:00', 1, { came: 5 }), [
+      ...weekly('Hardly tracked', '08:00', 1, { came: 0 }).slice(2),
+      ...weekly('Hardly tracked', '08:00', 1).slice(0, 2),
+    ]);
+    expect(ideas.map(idea => [idea.kind, idea.slot.title])).toEqual([['missed', 'Missed']]);
+    expect(totals).toMatchObject({ expected: 60, missed: 24 });
   });
 
   it('adds up days, hosts, and weeks, without what was cancelled', () => {

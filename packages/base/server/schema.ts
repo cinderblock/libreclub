@@ -202,6 +202,8 @@ export const session = sqliteTable(
       .default('scheduled'),
     /** Why it was cancelled, in the words of whoever did it. */
     cancelReason: text('cancel_reason'),
+    /** Staff said so. Otherwise, with nobody checked in, nobody kept track. See `attendance.ts`. */
+    nobodyCame: integer('nobody_came', { mode: 'boolean' }).notNull().default(false),
   },
   t => [
     uniqueIndex('session_template_date_idx').on(t.templateId, t.localDate),
@@ -226,6 +228,8 @@ export const booking = sqliteTable(
     promotedAt: timestamp('promoted_at'),
     remindedAt: timestamp('reminded_at'),
     cancelledAt: timestamp('cancelled_at'),
+    /** When staff checked them in. */
+    cameAt: timestamp('came_at'),
     /** Cancelled after the cutoff, so it still counts toward the member's weekly limit. */
     counts: integer({ mode: 'boolean' }).notNull().default(false),
     /** What they cancelled was a spot, not a place on the waitlist. */

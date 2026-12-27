@@ -43,6 +43,13 @@
       "when": 1798362175184,
       "tag": "0005_past_weeks_and_spots",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798363894378,
+      "tag": "0006_check_in",
+      "breakpoints": true
     }
   ]
 }

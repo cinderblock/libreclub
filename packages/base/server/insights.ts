@@ -1,7 +1,8 @@
 /**
  * What an owner needs to decide which sessions to add, move, or drop, and who runs them. All of it comes from
- * bookings, because the app doesn't know who showed up.
+ * bookings, except for no-shows, which need staff to check people in.
  */
+import { keptTrack } from './attendance';
 import { newClub } from './config';
 import { clubToday } from './schedule';
 import { minutesOf } from './time';
@@ -22,6 +23,8 @@ export interface Held {
   waiting: number;
   /** Spots given up after the cutoff. */
   late: number;
+  /** How many were checked in. Null if nobody kept track. */
+  came: number | null;
   /** Whether its series goes on. */
   current: number;
 }
@@ -32,6 +35,10 @@ export interface Totals {
   booked: number;
   waiting: number;
   late: number;
+  /** Had a spot in a session where staff kept track of who came. */
+  expected: number;
+  /** Of those, how many didn't come. */
+  missed: number;
 }
 
 /** The same weekly time, over all the weeks looked at. */
@@ -41,6 +48,8 @@ export interface Slot extends Totals {
   /** Monday = 1. */
   weekday: number;
   minutes: number;
+  /** How many times staff kept track of who came. */
+  tracked: number;
   /** How many times every spot was taken. */
   full: number;
   /** How many times fewer people booked than it takes to run. */
@@ -51,26 +60,32 @@ export interface Slot extends Totals {
 
 export type Idea =
   | { kind: 'full'; slot: Slot; /** The nearest time that day with room, if it's close. */ room: Slot | null }
-  | { kind: 'short' | 'quiet'; slot: Slot };
+  | { kind: 'short' | 'quiet' | 'missed'; slot: Slot };
 
 /** With fewer times than this, a pattern may only be chance. */
 const ENOUGH = 3;
 /** Emptier than this is quiet. */
 const QUIET = 0.4;
+/** More no-shows than this are worth doing something about. */
+const MISSED = 0.2;
 /** Fuller than this has no room to speak of. */
 const ROOMY = 0.7;
 /** Someone who comes at 6 AM won't come at noon instead. */
 const CLOSE_MINUTES = 3 * 60;
 const MOST_IDEAS = 3;
 
-const none = (): Totals => ({ sessions: 0, spots: 0, booked: 0, waiting: 0, late: 0 });
+const none = (): Totals => ({ sessions: 0, spots: 0, booked: 0, waiting: 0, late: 0, expected: 0, missed: 0 });
 
-function add(totals: Totals, { capacity, booked, waiting, late }: Held) {
+function add(totals: Totals, { capacity, booked, waiting, late, came }: Held) {
   totals.sessions += 1;
   totals.spots += capacity;
   totals.booked += booked;
   totals.waiting += waiting;
   totals.late += late;
+  if (came !== null) {
+    totals.expected += booked;
+    totals.missed += booked - came;
+  }
 }
 
 /** From 0 to 1, or a bit more if spots were taken away after people booked. */
@@ -102,7 +117,11 @@ function findIdeas(slots: Slot[]): Idea[] {
     .filter(slot => isShort(slot) || fill(slot) < QUIET)
     .sort((a, b) => fill(a) - fill(b))
     .map((slot): Idea => ({ kind: isShort(slot) ? 'short' : 'quiet', slot }));
-  return [...full.slice(0, MOST_IDEAS), ...empty.slice(0, MOST_IDEAS)];
+  const missed = known
+    .filter(slot => slot.tracked >= ENOUGH && slot.missed / slot.expected > MISSED)
+    .sort((a, b) => b.missed / b.expected - a.missed / a.expected)
+    .map((slot): Idea => ({ kind: 'missed', slot }));
+  return [full, empty, missed].flatMap(ideas => ideas.slice(0, MOST_IDEAS));
 }
 
 /** `from` and `today` are club-local dates. Sessions before `from` are only for comparison. */
@@ -123,6 +142,7 @@ export function summarize(all: Held[], timeZone: string, from: string, weeks: nu
         title: session.title,
         weekday,
         minutes,
+        tracked: 0,
         full: 0,
         short: 0,
         minimum: null,
@@ -131,6 +151,7 @@ export function summarize(all: Held[], timeZone: string, from: string, weeks: nu
       slots.set(key, slot);
     }
     add(slot, session);
+    if (session.came !== null) slot.tracked += 1;
     if (session.booked >= session.capacity) slot.full += 1;
     if (session.minimum !== null && session.booked < session.minimum) slot.short += 1;
     slot.minimum = session.minimum;
@@ -195,6 +216,7 @@ export async function insights(db: D1Database, timeZone: string, weeks: number, 
          count(CASE WHEN b.status = 'waitlisted' THEN 1 END) AS waiting,
          count(CASE WHEN b.gave_up_spot AND NOT b.free_cancel AND b.cancelled_at >= s.starts_at
            - coalesce((SELECT cancel_hours FROM club_settings), ${newClub.cancelHours}) * 3600000 THEN 1 END) AS late,
+         iif(${keptTrack('s')}, count(CASE WHEN b.status = 'booked' THEN b.came_at END), NULL) AS came,
          t.id IS NOT NULL AND (t.ends_on IS NULL OR t.ends_on >= ?2) AS current
        FROM session s
        LEFT JOIN auth_user u ON u.id = s.host_id

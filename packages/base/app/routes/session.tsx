@@ -16,6 +16,7 @@ import modules from '#modules';
 import { useState } from 'react';
 import { data, Form, Link, useNavigation } from 'react-router';
 import { cancelTerms, weeksBetween } from '../../server/allowance';
+import { CHECK_IN_EARLY, checkIn, setNobodyCame } from '../../server/attendance';
 import { promotes, setCapacity } from '../../server/booking';
 import { appContext } from '../../server/context';
 import { tellCancelled, tellFeedback, tellMoved } from '../../server/notify';
@@ -23,6 +24,7 @@ import { FEEDBACK_DAYS, feedbackSchema, giveFeedback } from '../../server/report
 import { sessionTime, zoneName } from '../../server/time';
 import { isStaff, requireStaff, viewerContext } from '../../server/viewer';
 import { BookButton, Standing, useBooking } from '../booking';
+import { CheckIn } from '../check-in';
 import { ListMotion } from '../list-motion';
 import { peopleAfter, type Person } from '../optimistic';
 import { pageTitle, useClub } from '../root';
@@ -38,6 +40,7 @@ interface Place {
   name: string;
   status: 'booked' | 'waitlisted';
   showOnLists: number;
+  came: number;
 }
 
 export const meta: Route.MetaFunction = ({ loaderData, matches }) =>
@@ -51,7 +54,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const row = await d1
     .prepare(
       `SELECT s.id, s.title, u.name AS host, s.capacity, s.starts_at AS startsAt, s.ends_at AS endsAt, s.status,
-         s.host_id IS ?2 AS hosting, s.minimum, s.cancel_reason AS cancelReason, ${promotes('s', '?3')} AS promotes,
+         s.host_id IS ?2 AS hosting, s.minimum, s.cancel_reason AS cancelReason, s.nobody_came AS nobodyCame, ${promotes('s', '?3')} AS promotes,
          s.local_date AS localDate,
          EXISTS (SELECT 1 FROM booking WHERE session_id = s.id AND member_id = ?2 AND counts = 1) AS counted,
          (SELECT free_cancel FROM booking WHERE session_id = s.id AND member_id = ?2 AND status = 'booked') AS freeCancel
@@ -69,6 +72,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       hosting: number;
       minimum: number | null;
       cancelReason: string | null;
+      nobodyCame: number;
       promotes: number;
       localDate: string;
       counted: number;
@@ -78,7 +82,8 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 
   const { results: places } = await d1
     .prepare(
-      `SELECT b.key, b.member_id AS memberId, u.name, b.status, m.show_on_lists AS showOnLists
+      `SELECT b.key, b.member_id AS memberId, u.name, b.status, m.show_on_lists AS showOnLists,
+         b.came_at IS NOT NULL AS came
        FROM (SELECT *, row_number() OVER (ORDER BY id) AS key FROM booking WHERE session_id = ?) b
          JOIN auth_user u ON u.id = b.member_id JOIN member m ON m.id = b.member_id
        WHERE b.status <> 'cancelled' ORDER BY b.key`,
@@ -126,6 +131,17 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       hidden: booked.filter(person => person.name === null).length,
       waitlisted: list('waitlisted'),
     },
+    /** For staff, once people can be checked in. */
+    checkIn:
+      staff && row.status === 'scheduled' && row.startsAt - CHECK_IN_EARLY <= now
+        ? {
+            people: places
+              .filter(place => place.status === 'booked')
+              .map(({ memberId, name, came }) => ({ id: memberId, name, came: Boolean(came) })),
+            nobody: Boolean(row.nobodyCame),
+            started: row.startsAt <= now,
+          }
+        : null,
     viewerName: viewer.name,
     staff,
     zone: zoneName(club.timeZone),
@@ -159,6 +175,14 @@ export async function action({ context, params, request }: Route.ActionArgs) {
       const moved = await setCapacity(app.d1, id, capacity, now);
       app.waitUntil(tellMoved(app, id, moved));
       return answer({ saved: { promoted: moved.promoted.length, offered: moved.offered.length } });
+    }
+    case 'check-in': {
+      const done = await checkIn(app.d1, id, String(form.get('member')), form.get('came') === 'yes', now);
+      return answer(done ? {} : { problem: 'They no longer have a spot.' });
+    }
+    case 'nobody-came': {
+      const done = await setNobodyCame(app.d1, id, form.get('nobody') === 'yes', now);
+      return answer(done ? {} : { problem: 'Someone has been checked in.' });
     }
     case 'cancel-session': {
       const reason = String(form.get('reason') ?? '')
@@ -324,7 +348,11 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
         </Anchor>
       ))}
       {attended && <Feedback thanked={Boolean(actionData?.thanked)} />}
-      <Booked people={people.booked} hidden={people.hidden} pending={booking.pending} />
+      {loaderData.checkIn ? (
+        <CheckIn {...loaderData.checkIn} />
+      ) : (
+        <Booked people={people.booked} hidden={people.hidden} pending={booking.pending} />
+      )}
       <Waitlist people={people.waitlisted} pending={booking.pending} />
       {staff && open && (
         <Card withBorder data-motion="staff">

@@ -2,6 +2,7 @@ import { Anchor, Badge, Button, Card, Group, SegmentedControl, Stack, Text, Titl
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { data, isRouteErrorResponse, Link, useNavigate, useNavigation } from 'react-router';
 import { cancelTerms, weekOf, weeksBetween, type CancelTerms } from '../../server/allowance';
+import { CHECK_IN_EARLY, keptTrack } from '../../server/attendance';
 import { beforeCancelling, book, cancelBooking, promotes, reachedMinimum, type BookResult } from '../../server/booking';
 import { appContext, type App } from '../../server/context';
 import { tellMinimum, tellMoved } from '../../server/notify';
@@ -32,6 +33,8 @@ interface Row {
   localDate: string;
   counted: number;
   freeCancel: number | null;
+  /** How many were checked in. Null if nobody kept track. */
+  came: number | null;
 }
 
 interface Listed extends Omit<Row, 'hosting' | 'promotes' | 'counted'>, CancelTerms {
@@ -45,6 +48,8 @@ interface Listed extends Omit<Row, 'hosting' | 'promotes' | 'counted'>, CancelTe
   minutes: number;
   started: boolean;
   ended: boolean;
+  /** For staff, while people are arriving. */
+  checkIn: boolean;
 }
 
 /** Further ahead than anyone can book. */
@@ -125,6 +130,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
          max(CASE WHEN b.member_id = ?3 THEN b.status END) AS mine,
          max(CASE WHEN b.member_id = ?3 THEN b.free_cancel END) AS freeCancel,
          EXISTS (SELECT 1 FROM booking c WHERE c.session_id = s.id AND c.member_id = ?3 AND c.counts = 1) AS counted,
+         iif(${keptTrack('s')}, count(b.came_at), NULL) AS came,
          s.host_id IS ?3 AS hosting, ${promotes('s', '?4')} AS promotes, s.local_date AS localDate
        FROM session s
        LEFT JOIN auth_user u ON u.id = s.host_id
@@ -167,6 +173,13 @@ export async function loader({ context, request }: Route.LoaderArgs) {
       minutes: minutesOf(row.startsAt, club.timeZone),
       started: row.startsAt <= now.getTime(),
       ended: row.endsAt <= now.getTime(),
+      came: isStaff(viewer) ? row.came : null,
+      checkIn:
+        isStaff(viewer) &&
+        row.status === 'scheduled' &&
+        row.booked > 0 &&
+        row.startsAt - CHECK_IN_EARLY <= now.getTime() &&
+        row.endsAt > now.getTime(),
     });
   }
   const { sessions: later, more } = await planned(d1, club.timeZone, until, now);
@@ -389,8 +402,19 @@ function SessionCard({ session, usedUp, staff }: { session: Listed; usedUp: bool
         {staff && scheduled && session.ended && (
           <Text size="sm" c="dimmed">
             {session.booked} of {session.capacity} booked
+            {session.came !== null && `, ${session.came} came`}
             {session.waiting > 0 && `, ${session.waiting} left waiting`}
           </Text>
+        )}
+        {session.checkIn && (
+          <Anchor
+            component={Link}
+            to={`/sessions/${session.id}`}
+            size="sm"
+            aria-label={`Check people in: ${session.title}`}
+          >
+            Check people in
+          </Anchor>
         )}
       </div>
       {!scheduled && (

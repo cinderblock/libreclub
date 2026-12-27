@@ -157,11 +157,13 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
     // to book cancelled a few hours before.
     db
       .prepare(
-        `INSERT INTO booking (session_id, member_id, status, created_at, cancelled_at, gave_up_spot)
+        `INSERT INTO booking (session_id, member_id, status, created_at, cancelled_at, gave_up_spot, came_at)
          SELECT sessionId, memberId,
            CASE WHEN place > crowd THEN 'cancelled' WHEN place <= capacity THEN 'booked' ELSE 'waitlisted' END,
            starts_at - (24 + (sessionId * 31 + place * 17) % 96) * 3600000,
-           iif(place > crowd, starts_at - (1 + sessionId % 9) * 3600000, NULL), place > crowd
+           iif(place > crowd, starts_at - (1 + sessionId % 9) * 3600000, NULL), place > crowd,
+           -- Some don't come, and more of them on some days than on others.
+           iif(place <= min(crowd, capacity) AND (place = 1 OR (sessionId + place * 5) % 17 > popular), starts_at, NULL)
          FROM (
            SELECT *, max(1, CAST(round(capacity * (0.25 + popular * 0.17)) AS INTEGER) + sessionId * 7 % 5 - 2) AS crowd
            FROM (
