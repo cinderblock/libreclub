@@ -76,7 +76,9 @@ export async function loader({ context }: Route.LoaderArgs) {
   const entries = await Promise.all(
     modules.map(module => module.scheduleEntries?.(app, viewer, today, '9999-12-31') ?? []),
   );
+  const links = await Promise.all(modules.map(module => module.personalLinks?.(app, viewer) ?? []));
   return {
+    links: links.flat(),
     viewer: { name, email, showOnLists, reminderMinutes },
     pushKey: (await push?.publicKey()) ?? null,
     choices: kindsFor(viewer).map(([kind, { email: emailed, label }]) => {
@@ -223,7 +225,7 @@ function Passkeys({ passkeys }: { passkeys: Route.ComponentProps['loaderData']['
 }
 
 export default function Me({ loaderData, actionData }: Route.ComponentProps) {
-  const { viewer, passkeys, upcoming, entries, past, choices, pushKey, allowance, cancelHours, paidThrough } =
+  const { viewer, passkeys, upcoming, entries, past, links, choices, pushKey, allowance, cancelHours, paidThrough } =
     loaderData;
   const [week] = useWeeks(allowance, []);
   const { words, demo } = useClub();
@@ -238,6 +240,11 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
         </Stack>
       )}
       {paidThrough && <Text>Paid through {unbroken(paidThrough)}.</Text>}
+      {links.map(({ to, label }) => (
+        <Anchor key={to} component={Link} to={to}>
+          {label}
+        </Anchor>
+      ))}
       <Stack component="section" gap="xs">
         <Title order={2} size="h4">
           Your {words.session.many}

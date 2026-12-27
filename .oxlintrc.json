@@ -18,7 +18,9 @@
                   "../../gym/**",
                   "../../../gym/**",
                   "../../training/**",
-                  "../../../training/**"
+                  "../../../training/**",
+                  "../../assessments/**",
+                  "../../../assessments/**"
                 ],
                 "message": "The base must not know about any module."
               }

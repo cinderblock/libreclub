@@ -42,6 +42,8 @@ export interface Module {
   sessionLinks(app: App, session: { localDate: string }): Promise<ModuleLink[]>;
   /** Buttons at the top of the schedule. */
   scheduleLinks?(app: App, viewer: Viewer): Promise<ModuleLink[]>;
+  /** Links to the viewer's own things, on the page about them. */
+  personalLinks?(app: App, viewer: Viewer): Promise<ModuleLink[]>;
   /** What the viewer has between two club-local dates, without the second. */
   scheduleEntries?(app: App, viewer: Viewer, from: string, until: string): Promise<ScheduleEntry[]>;
   /** The kinds of notice it sends, with what each is called where people choose how to get them. */

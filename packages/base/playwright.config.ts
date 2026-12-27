@@ -32,6 +32,7 @@ export default defineConfig({
       dependencies: ['calendar'],
       use: sharedDemo(4),
     },
+    { name: 'assessments', testDir: '../assessments/e2e', use: sharedDemo(5) },
     { name: 'site', testMatch: 'site.test.ts', use: { baseURL: 'http://localhost:5295' } },
   ],
   webServer: [

@@ -13,7 +13,7 @@ Each club runs its own copy, on its own Cloudflare account and domain, under its
 - **Booking:** a spot can't be double-booked. When one opens, the person who has waited longest gets it. Close to the start, everyone waiting is told instead, and the first to tap takes it.
 - **An app on phones:** members can add the site to their Home Screen, under the club's own name and icon.
 - **Notifications:** off the waitlist, a spot opening, a cancellation and its reason, and reminders. Hosts hear when enough people have booked, and get feedback. Everyone picks push, email, both, or neither for each kind.
-- **Check-in:** staff tap who came, right on the session's page.
+- **Check-in:** staff tap who came, right on the session's page, and add anyone who came without booking.
 - **Insights for owners:** which days and times are full, which are quiet, how often people were left waiting or didn't come, and what to change about it.
 - **Problem reports:** a member reports a leaky faucet or missing towels, the owners hear about it, and the member hears when it's fixed.
 - **Privacy:** members' names are hidden from other members unless they choose to share them.
@@ -25,6 +25,7 @@ Each club runs its own copy, on its own Cloudflare account and domain, under its
 The gym module is optional, and built on top of everything above.
 
 - **Daily workouts:** staff write each day in parts, as freely as they like, and choose what members log for each: weight, time, reps, rounds, distance, or nothing.
+- **Cycles:** a workout can repeat on the same day of each week, for as many weeks as staff choose. Members see how they did in the weeks before.
 - **Results that compare:** a max single and a top set of 5 are compared by estimated one-rep max. Running out of time ranks below finishing, and scaled below as written.
 - **Personal records:** a history for every lift, run, or repeated workout, in pounds or kilograms.
 - **Leaderboards:** each member chooses whether other members see their results. They start out private.
@@ -36,6 +37,14 @@ Also optional: members book time with a host, for one person or a few together.
 - **Each host decides how they do it:** their hours and days off, how long it takes, how many can come, how far ahead to book, and whether they confirm each request or it's booked right away.
 - **No wall of empty times:** the schedule shows a member only the training they have. Open times are on their own page.
 - **Nothing overlaps:** a host's own sessions and other training are left out of their open times.
+
+### Assessments
+
+Also optional: staff write down a member's weight, muscle, body fat, and visceral fat level every now and then, with a note.
+
+- **Members see how they change** on a page of their own, linked from **Me**.
+- **Private:** only the member, hosts, and owners see them.
+- **From any scale:** staff type in the numbers it shows.
 
 ## Set it up for your club
 
@@ -52,7 +61,7 @@ bun run --cwd packages/base db:migrate:local
 bun run dev
 ```
 
-Open http://localhost:5290 and sign in as `OWNER_EMAIL`. Emails aren't sent in development: the terminal shows the path of a file with each one. To include the optional modules, set `MODULES=gym,training`, or just one of them, for both `db:migrate:local` and `dev`. The server also listens on your network, but passkeys and notifications only work on `localhost` or over HTTPS.
+Open http://localhost:5290 and sign in as `OWNER_EMAIL`. Emails aren't sent in development: the terminal shows the path of a file with each one. To include the optional modules, set `MODULES=gym,training,assessments`, or only the ones you want, for both `db:migrate:local` and `dev`. The server also listens on your network, but passkeys and notifications only work on `localhost` or over HTTPS.
 
 ### Demo mode
 
@@ -70,11 +79,11 @@ The sample club is in `packages/base/demo`. Set `DEMO_DIR` to use another folder
 - `packages/base/app`: the pages, with React Router and Mantine, rendered on the server.
 - `packages/base/workers/app.ts`: the Cloudflare Worker that serves the pages, extends the schedule daily, and sends reminders.
 - `packages/base/deploy.ts`: puts a club's own copy online, or updates it.
-- `packages/gym` and `packages/training`: the optional modules, each with its own tables, pages, and tests.
+- `packages/gym`, `packages/training`, and `packages/assessments`: the optional modules, each with its own tables, pages, and tests.
 
 The project's homepage is a separate site, in its own repo.
 
-The base knows nothing about either. A module is a package next to it that adds tables, pages, menu links, and things on the schedule (`packages/base/server/module.ts`), and each site chooses its modules when it's built.
+The base knows nothing about any of them. A module is a package next to it that adds tables, pages, menu links, and things on the schedule (`packages/base/server/module.ts`), and each site chooses its modules when it's built.
 
 ## License
 

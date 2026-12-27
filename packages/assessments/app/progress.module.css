@@ -1,0 +1,66 @@
+/* Blue whatever the club's color is, the same as in the insights. */
+.trends {
+  --mark: #257de0;
+
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.6rem;
+}
+
+:global([data-mantine-color-scheme='dark']) .trends {
+  --mark: #338ced;
+}
+
+/* Room for half a dot past each end. */
+.plot {
+  position: relative;
+  height: 4.5rem;
+  margin: 0.75rem 0.5rem 0.6rem;
+}
+
+.line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+}
+
+/* Larger than the dot inside it, so it's easy to point at. */
+.point {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  transform: translate(-50%, -50%);
+}
+
+.point::before {
+  width: 0.6rem;
+  height: 0.6rem;
+  content: '';
+  background: var(--mark);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--mantine-color-body);
+}
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 0;
+}
+
+.numbers dt {
+  font-size: var(--mantine-font-size-sm);
+  color: var(--mantine-color-dimmed);
+}
+
+.numbers dd {
+  margin: 0;
+}

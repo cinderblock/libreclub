@@ -73,7 +73,8 @@ Cameron's request (2026-12-26): workouts, scores, and personal records, "open en
 - **Every result gets one number, where higher is better** (`server/scoring.ts`). Sets compare by estimated one-rep max (Epley). Reps past 12 don't raise it, because long sets say little about a max.
 - **Results are private until the member shares them.** Staff always see them, and the page says so.
 - **Once someone has logged a result, what counts can't change,** and the part or exercise can't be removed.
-- **Not built:** importing from other gym software, a live leaderboard, charts, percentages of a max, and copying a workout to another day.
+- **Cycles** (Cameron, 2026-12-27: each day of the week keeps its workout for six weeks, then all get new ones). Adding a part asks for how many weeks in a row. That makes one part per week with the same `gym_part.cycle`, so results stay with their own day. The next part starts out with the weeks the cycle has left. Editing or removing covers the later weeks too, unless staff uncheck it, and never the earlier ones. Members see "Week 3 of 6" and what they did in the weeks before.
+- **Not built:** importing from other gym software, a live leaderboard, charts, percentages of a max, and copying a cycle to start the next one.
 
 ## Weekly limits
 
@@ -121,7 +122,8 @@ Cameron's yes (2026-12-27): coaches tap who showed up, which makes no-shows know
 
 - **On the session's page, for staff,** the list of who booked becomes a list to tap, from 30 minutes before the start and with no end, so a mistake can be fixed later. The schedule links to it while it's on, and for two hours after if nobody was checked in by then.
 - **No-shows count only when someone kept track:** at least one person checked in, or staff pressed "Nobody came" (`keptTrack` in `server/attendance.ts`). A forgotten check-in isn't a room full of no-shows.
-- **Not built:** people who come without booking, members checking themselves in, and anything that happens to a no-show.
+- **People who came without booking** (Cameron: "build it", 2026-12-27): staff pick them from a list under the others (`addWalkIn`, `booking.walk_in`). It works when it's full, and when their week or paid-through date would have stopped them: they're already there, so staff decide, and a line tells staff which it was. It counts toward their week. Unchecking them takes the spot away again, or puts them back on the waitlist. They never count as expected, so they don't hide no-shows.
+- **Not built:** members checking themselves in, and anything that happens to a no-show.
 
 ## Training module
 
@@ -132,10 +134,20 @@ Cameron's request (2026-12-27): regular sessions and individual training happen 
 - **Open times** come from the hours, in steps of the host's own length, as far as the schedule is filled in. Taken times, sessions they host, and days off are left out.
 - **A request holds the time** until the host answers. One that nobody answers before it starts goes away.
 - **One statement decides** (`ask` in `server/training.ts`), so two people can't get the same time.
-- **Weekly limits, the cancellation cutoff, and paid-through dates don't apply to training.** It's usually paid for separately. Either side can cancel until it starts.
+- **For now, weekly limits, the cancellation cutoff, and paid-through dates don't apply to training.** It's usually paid for separately. Either side can cancel until it starts.
 - **Requests waiting for an answer** are counted in the menu, next to open reports.
 - **Owners see everyone's** under Manage. Only the host answers or changes their own.
 - **Not built:** repeating training every week, staff booking for a member, packages of sessions, training in the insights, and a warning when a new weekly session lands on booked training.
+
+## Assessments module
+
+Cameron's request (2026-12-27): assessments that hosts manage, linked to the scale that measures weight, muscle, and so on, over many sessions. In `packages/assessments`.
+
+- **Staff type in the numbers** (weight, muscle, body fat, visceral fat level, all optional) and a note. The member sees both on `/assessments`, linked from **Me** once there's something to see.
+- **Only the member and staff see them.** The form asks staff to leave out medical details.
+- **Changes have no color,** because up or down isn't good or bad for everyone.
+- **The scale isn't linked yet.** `addAssessment` takes an `Entry` from anywhere, so a link only has to make one. How depends on the brand. InBody has two ways in: a file exported from the scale or its website, and a web API that sends each new result to us (its documentation is only open to approved accounts, <https://apiusa.lookinbody.com>).
+- **Not built:** goals, a movement checklist, reminders for the next one, and booking an assessment as training.
 
 ## Load speed
 
@@ -168,6 +180,10 @@ Cameron's request (2026-12-27): regular sessions and individual training happen 
 - [ ] A cutoff for booking
 - [x] Check-in and no-shows
 - [x] Gemini 4 Neon review of check-in, paid-through dates, and training (2026-12-27). Not taken: saving the "Members can book training with me" switch right away. A line under the hours says when booking is off instead.
+- [x] Checking in people who didn't book, workout cycles, and the assessments module (2026-12-27)
+- [x] Gemini 4 Neon review of those three (2026-12-27). Not taken: converting numbers already typed when staff switch units. The labels show the unit instead.
+- [ ] Link the scale to assessments. Needs its brand and model.
+- [ ] Passes or plans, such as 10 group sessions or 5 of training. Waiting for Cameron's answer.
 - [ ] Editing a series, one-off sessions
 - [ ] Removing or pausing a member, plans tracked by staff, photo, emergency contact
 - [x] Gym module: daily workout, scores, personal records, leaderboards (see "Gym module")

@@ -70,7 +70,7 @@ Each line is explained in the file. These matter most:
 - **`PUBLIC_ORIGIN`** is the address people will open. Nothing else can be using it, such as a website or a DNS record you already have.
 - **`EMAIL_FROM`** has to end in the domain from step 3. It doesn't need an inbox, but without one, replies go nowhere.
 - **`passkeyDomain`** should be the shortest domain you own, such as `example.com`, even if the site is at `app.example.com`. Leave out `https://`. Changing it later makes everyone set up signing in again.
-- **`MODULES`** turns on optional parts. `gym` adds daily workouts, leaderboards, and personal records. `training` lets members book time with a host. For both, write `MODULES=gym,training`. Leave it empty for neither. You can turn them on later.
+- **`MODULES`** turns on optional parts. `gym` adds daily workouts, leaderboards, and personal records. `training` lets members book time with a host. `assessments` keeps members' body measurements and shows how they change. For all three, write `MODULES=gym,training,assessments`. Leave it empty for none. You can turn them on later.
 
 Keep a copy of this file somewhere safe, such as a password manager. Don't share it: `BETTER_AUTH_SECRET` would let someone sign in as anyone.
 
@@ -101,8 +101,9 @@ Then, on your phone or computer:
 3. Under **Weekly sessions**, add your schedule. The menu uses your own word for sessions.
 4. Under **Members**, add your staff, then your members. They sign in with the address you enter.
 5. If your club has no website, write one under **Website**, then select **Publish**. Until you do, your address goes straight to the schedule.
-6. If you turned on the gym module, add the lifts and workouts you track under **Exercises**, then write each day under **Workouts**.
+6. If you turned on the gym module, add the lifts and workouts you track under **Exercises**, then write each day under **Workouts**. A workout can repeat for several weeks.
 7. If you turned on the training module, each host who trains people opens **Manage** and **Training**, adds their hours, and turns on **Members can book training with me**.
+8. If you turned on the assessments module, open **Manage** and **Assessments**, pick a member, and enter what your scale shows. Nothing connects to the scale by itself.
 
 ## Notifications
 
