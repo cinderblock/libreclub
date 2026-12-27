@@ -5,6 +5,8 @@
 
 /** People arrive before it starts. */
 export const CHECK_IN_EARLY = 30 * 60_000;
+/** How long after the end the schedule still links to it, if nobody was checked in by then. */
+export const CHECK_IN_LATE = 2 * 3_600_000;
 
 /** Whether staff kept track of who came. `session` is SQL. */
 export const keptTrack = (session: string) =>

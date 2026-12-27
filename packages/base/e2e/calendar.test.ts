@@ -78,10 +78,9 @@ test('on a wide screen the schedule is a calendar that keeps going, and the brow
   await views.getByText('Calendar').click();
   await expect.poll(tall).toBe(aligned);
 
-  // It goes past what can be booked.
+  // It goes past what can be booked. It doesn't say when booking opens, because the member isn't paid up by then.
   await expect(async () => {
     await page.mouse.wheel(0, 3000);
-    await expect(page.getByText(/^Booking opens\s/).first()).toBeVisible({ timeout: 500 });
     expect(await days.count()).toBeGreaterThan(8 * 7);
   }).toPass();
   await page.waitForLoadState('networkidle');
@@ -90,7 +89,7 @@ test('on a wide screen the schedule is a calendar that keeps going, and the brow
   // Where the bars stop, another says why.
   await expect(page.locator('[data-stop][data-starts]')).toHaveCount(1);
   const stop = page.locator('[data-stop]').last();
-  await expect(stop).toHaveText(/^Paid through \w+\s\d+\. Renew to book after that\.$/);
+  await expect(stop).toHaveText(/^Paid through \w+\s\d+\. Renew with the club to book after that\.$/);
   await page.locator('[data-stop][data-starts]').evaluate(bar => {
     scrollTo(0, bar.getBoundingClientRect().top + scrollY - 200);
   });

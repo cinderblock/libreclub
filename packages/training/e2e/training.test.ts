@@ -42,12 +42,19 @@ test('a member asks for a time, the coach confirms it, and the member cancels', 
   await expect(page.getByRole('status')).toContainText('The time is held for you');
   await expect(page.getByRole('status')).toBeInViewport();
   await expect(page.getByRole('button', { name: label })).toHaveCount(0);
-  await expect(page.getByText(/^Waiting for Casey\sLind to confirm$/)).toBeVisible();
+  await expect(page.getByRole('region', { name: /^Casey Lind/ })).toContainText('Not confirmed yet');
   await shot(page, 'training-asked');
 
   await visit(page, 'a coach', '/manage/training');
   await fits(page);
   await shot(page, 'training-manage');
+  // The one from the demo, and this one.
+  await expect(page.getByRole('link', { name: 'Training (2)' })).toBeVisible();
+  const other = page.getByRole('region', { name: /^Diego Santos/ });
+  await other.getByRole('button', { name: /^Decline/ }).click();
+  await other.getByRole('button', { name: 'Yes, decline' }).click();
+  await expect(other).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Training (1)' })).toBeVisible();
   const request = page.getByRole('region', { name: /^Morgan Reyes/ });
   await expect(request).toContainText(/2\speople/);
   await expect(request).toContainText('Handstands');
@@ -58,7 +65,7 @@ test('a member asks for a time, the coach confirms it, and the member cancels', 
   await visit(page, 'a member', '/training');
   const mine = page.getByRole('region', { name: /^Casey Lind/ });
   await expect(mine).toBeVisible();
-  await expect(mine).not.toContainText('Waiting');
+  await expect(mine).not.toContainText('Not confirmed');
   await mine.getByRole('button', { name: /^Cancel/ }).click();
   await mine.getByRole('button', { name: 'Yes, cancel it' }).click();
   await expect(mine).toHaveCount(0);
@@ -94,12 +101,14 @@ test('a coach sets hours, days off, and how they train', async ({ page }) => {
   await expect(remove).toBeVisible();
   await expect(page.getByLabel('From')).toHaveValue('');
   await remove.click();
+  await page.getByRole('button', { name: 'Yes, remove' }).click();
   await expect(remove).toHaveCount(0);
 
   await page.getByLabel('Day', { exact: true }).fill(`${new Date().getFullYear() + 1}-07-04`);
   await page.getByRole('button', { name: 'Add day off' }).click();
   const dayOff = page.getByRole('button', { name: /^Remove .*July 4/ });
   await dayOff.click();
+  await page.getByRole('button', { name: 'Yes, remove' }).click();
   await expect(dayOff).toHaveCount(0);
 
   await page.getByText(/^90\smin$/).click();
@@ -112,7 +121,7 @@ test('a coach sets hours, days off, and how they train', async ({ page }) => {
   expect((await page.request.get('/manage/training')).status()).toBe(403);
   // The owner sees who trains with whom.
   await visit(page, 'the owner', '/manage/training');
-  await expect(page.getByRole('heading', { name: 'With everyone else' })).toBeVisible();
-  await expect(page.getByText('Not answered yet').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Training with other coaches' })).toBeVisible();
+  await expect(page.getByRole('region', { name: /^Finn Murphy/ })).toContainText(/Casey\sLind with Finn\sMurphy/);
   await shot(page, 'training-owner');
 });

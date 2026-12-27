@@ -164,6 +164,12 @@ function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, today }: Wee
   const fetcher = useFetcher<typeof action>();
   const { words } = useClub();
   const [open, setOpen] = useState(false);
+  const [limit, setLimit] = useState<number | string>(weeklyLimit ?? '');
+  const [seen, setSeen] = useState(fetcher.data);
+  if (fetcher.data !== seen) {
+    setSeen(fetcher.data);
+    if (fetcher.data && !fetcher.data.problem) setOpen(false);
+  }
   const saved = fetcher.state === 'idle' && fetcher.data && !fetcher.data.problem;
   if (!open) {
     return (
@@ -172,19 +178,20 @@ function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, today }: Wee
           {weeklyLimit === null
             ? 'No weekly limit'
             : `${weeklyLimit} ${weeklyLimit === 1 ? words.session.one : words.session.many} a week, starting ${weekdays[weekStart - 1]}`}
-          {paidThrough && (
-            <>
-              . {paidThrough < today ? 'Was paid' : 'Paid'} through {unbroken(fullDate.format(new Date(paidThrough)))}
-            </>
-          )}
+          {paidThrough
+            ? `. ${paidThrough < today ? 'Was paid' : 'Paid'} through ${unbroken(fullDate.format(new Date(paidThrough)))}`
+            : ', no end date'}
         </Text>
         <Button
           size="compact-sm"
           variant="subtle"
-          onClick={() => setOpen(true)}
-          aria-label={`Change the weekly limit and paid-through date for ${name}`}
+          onClick={() => {
+            setLimit(weeklyLimit ?? '');
+            setOpen(true);
+          }}
+          aria-label={`Edit the weekly limit and paid-through date for ${name}`}
         >
-          Change
+          Edit
         </Button>
         {saved && (
           <Text size="sm" role="status">
@@ -195,13 +202,7 @@ function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, today }: Wee
     );
   }
   return (
-    <fetcher.Form
-      method="post"
-      onSubmit={event => {
-        event.preventDefault();
-        void fetcher.submit(event.currentTarget).then(() => setOpen(false));
-      }}
-    >
+    <fetcher.Form method="post">
       <input type="hidden" name="intent" value="week" />
       <input type="hidden" name="id" value={id} />
       <Stack gap="sm" align="flex-start">
@@ -209,12 +210,14 @@ function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, today }: Wee
           label={`${capitalize(words.session.many)} a week`}
           description="Leave empty for no limit."
           name="weeklyLimit"
-          defaultValue={weeklyLimit ?? ''}
+          value={limit}
+          onChange={setLimit}
           min={1}
           max={50}
           allowDecimal={false}
         />
-        <Input.Wrapper label="Their week starts on" labelElement="div">
+        {/* Hidden instead of left out, so that it's still sent. */}
+        <Input.Wrapper label="Their week starts on" labelElement="div" display={limit === '' ? 'none' : undefined}>
           <Chip.Group defaultValue={String(weekStart)}>
             <Group gap={6} mt={4} role="radiogroup" aria-label={`The day ${name}’s week starts`}>
               {weekdays.map((day, i) => (
@@ -228,10 +231,15 @@ function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, today }: Wee
         <TextInput
           type="date"
           label="Paid through"
-          description={`They can’t book ${words.session.many} after this day. Leave empty for no end.`}
+          description={`They can’t book ${words.session.many} after this day. Leave empty for no end date.`}
           name="paidThrough"
           defaultValue={paidThrough ?? ''}
         />
+        {fetcher.data?.problem && (
+          <Alert color="red" role="alert">
+            {fetcher.data.problem}
+          </Alert>
+        )}
         <Group gap="xs">
           <Button type="submit" loading={fetcher.state !== 'idle'}>
             Save

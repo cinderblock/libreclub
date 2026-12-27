@@ -13,8 +13,10 @@ export interface ScheduleEntry {
   title: string;
   /** Such as who it's with. */
   detail: string;
-  /** Anything they should know or do, such as that it isn't confirmed. */
-  note?: string;
+  /** Where they stand, such as "Booked". */
+  standing: string;
+  /** False while someone still has to do something, such as confirm it. */
+  settled: boolean;
   to: string;
   localDate: string;
   startsAt: number;
@@ -34,6 +36,8 @@ export interface Module {
   menu: ModuleLink[];
   /** Links in the staff menu. */
   manageMenu: ModuleLink[];
+  /** How many things need the viewer's attention, by address in the staff menu. */
+  waiting?(app: App, viewer: Viewer): Promise<Record<string, number>>;
   /** What to show on a session's page. */
   sessionLinks(app: App, session: { localDate: string }): Promise<ModuleLink[]>;
   /** Buttons at the top of the schedule. */

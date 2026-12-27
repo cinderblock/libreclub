@@ -15,14 +15,20 @@ export { shouldRevalidateAround as shouldRevalidate } from '../optimistic';
 export const middleware: Route.MiddlewareFunction[] = [signedIn];
 
 export async function loader({ context }: Route.LoaderArgs) {
-  const { d1, website } = context.get(appContext);
-  const { role } = context.get(viewerContext);
+  const app = context.get(appContext);
+  const { d1, website } = app;
+  const viewer = context.get(viewerContext);
+  const { role } = viewer;
   const staff = isStaff({ role });
   const problems = staff
     ? await d1
         .prepare(`SELECT count(*) AS n FROM report WHERE topic IS NOT NULL AND done_at IS NULL`)
         .first<number>('n')
     : 0;
+  const waiting: Record<string, number> = Object.assign(
+    {},
+    ...(staff ? await Promise.all(modules.map(module => module.waiting?.(app, viewer))) : []),
+  );
   return {
     website: Boolean(website),
     staff,
@@ -30,7 +36,9 @@ export async function loader({ context }: Route.LoaderArgs) {
     role,
     problems,
     menu: modules.flatMap(module => module.menu),
-    manageMenu: staff ? modules.flatMap(module => module.manageMenu) : [],
+    manageMenu: staff
+      ? modules.flatMap(module => module.manageMenu).map(link => ({ ...link, waiting: waiting[link.to] ?? 0 }))
+      : [],
   };
 }
 
@@ -58,7 +66,9 @@ function NavItem({ to, end = true, children }: { to: string; end?: boolean; chil
 export default function MembersOnly({ loaderData }: Route.ComponentProps) {
   const { words, demo } = useClub();
   const managing = useLocation().pathname.startsWith('/manage');
-  const reports = loaderData.problems ? ` (${loaderData.problems})` : '';
+  const count = (n: number) => (n ? ` (${n})` : '');
+  const reports = count(loaderData.problems ?? 0);
+  const all = count(loaderData.manageMenu.reduce((sum, { waiting }) => sum + waiting, loaderData.problems ?? 0));
 
   useEffect(() => {
     if (!demo) refreshDevice().catch((error: unknown) => console.error(error));
@@ -91,7 +101,7 @@ export default function MembersOnly({ loaderData }: Route.ComponentProps) {
               <NavItem to="/me">Me</NavItem>
               {loaderData.staff && (
                 <NavItem to="/manage" end={false}>
-                  {`Manage${reports}`}
+                  {`Manage${all}`}
                 </NavItem>
               )}
             </Group>
@@ -99,9 +109,9 @@ export default function MembersOnly({ loaderData }: Route.ComponentProps) {
           {managing && loaderData.staff && (
             <Group component="nav" aria-label="Manage" mx={-4} pb={4} style={{ gap: '0 var(--mantine-spacing-xs)' }}>
               <NavItem to="/manage/series">{`Weekly ${words.session.many}`}</NavItem>
-              {loaderData.manageMenu.map(({ to, label }) => (
+              {loaderData.manageMenu.map(({ to, label, waiting }) => (
                 <NavItem key={to} to={to}>
-                  {label}
+                  {label + count(waiting)}
                 </NavItem>
               ))}
               <NavItem to="/manage/members">Members</NavItem>

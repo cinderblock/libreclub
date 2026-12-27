@@ -267,9 +267,9 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
             <Text size="sm">
               {entry.day}, {entry.start} · {unbroken(entry.detail)}
             </Text>
-            {entry.note && (
+            {!entry.settled && (
               <Text size="sm" c="dimmed">
-                {entry.note}
+                {entry.standing}
               </Text>
             )}
           </Card>

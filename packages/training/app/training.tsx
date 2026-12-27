@@ -279,13 +279,17 @@ export default function Training() {
             }
           >
             <About coach={coach}>
-              {coaches.length > 1 && (
+              {coach.id === chosen?.id && coaches.length > 1 && (
+                <Text size="sm" c="dimmed">
+                  Showing times
+                </Text>
+              )}
+              {coach.id !== chosen?.id && (
                 <Button
                   component={Link}
                   to={`?with=${encodeURIComponent(coach.id)}#times`}
                   replace
-                  variant={coach.id === chosen?.id ? 'filled' : 'light'}
-                  aria-current={coach.id === chosen?.id || undefined}
+                  variant="light"
                   aria-label={`See times with ${coach.name}`}
                   style={{ flexShrink: 0 }}
                 >

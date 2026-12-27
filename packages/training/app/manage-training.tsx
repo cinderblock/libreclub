@@ -3,6 +3,7 @@ import { pageTitle, useClub } from '@libreclub/base/app/root';
 import { unbroken } from '@libreclub/base/app/words';
 import { appContext } from '@libreclub/base/server/context';
 import { clubToday } from '@libreclub/base/server/schedule';
+import { zoneName } from '@libreclub/base/server/time';
 import { requireStaff } from '@libreclub/base/server/viewer';
 import {
   Alert,
@@ -18,7 +19,7 @@ import {
   Title,
   VisuallyHidden,
 } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   data,
   useFetcher,
@@ -72,6 +73,7 @@ export async function loader({ context }: LoaderFunctionArgs) {
   const mine = all.filter(row => row.coachId === viewer.id);
   const shown = (rows: typeof all) => rows.map(row => toShown(row, club.timeZone));
   return {
+    zone: zoneName(club.timeZone),
     today,
     settings,
     hours: hours.map(({ id, weekday, starts, ends }) => ({ id, weekday, text: `${clock(starts)} – ${clock(ends)}` })),
@@ -280,7 +282,7 @@ function Settings({ settings, noHours }: { settings: Loaded['settings']; noHours
   );
 }
 
-/** Something in a list that can be removed with one tap, because adding it again is as easy. */
+/** Something in a list that can be removed. */
 function Removable({
   intent,
   field,
@@ -293,28 +295,40 @@ function Removable({
   children: ReactNode;
 }) {
   const fetcher = useFetcher<Saved>();
+  const [sure, setSure] = useState(false);
   return (
     <fetcher.Form method="post">
       {field}
       <Group gap="xs" wrap="nowrap">
         <Text size="sm">{children}</Text>
-        <Button
-          type="submit"
-          name="intent"
-          value={intent}
-          size="compact-sm"
-          variant="subtle"
-          color="red"
-          loading={fetcher.state !== 'idle'}
-        >
-          Remove<VisuallyHidden> {about}</VisuallyHidden>
-        </Button>
+        {sure ? (
+          <>
+            <Button
+              type="submit"
+              name="intent"
+              value={intent}
+              size="compact-sm"
+              color="red"
+              loading={fetcher.state !== 'idle'}
+            >
+              Yes, remove
+            </Button>
+            <Button size="compact-sm" variant="default" onClick={() => setSure(false)}>
+              Keep
+            </Button>
+          </>
+        ) : (
+          <Button size="compact-sm" variant="subtle" color="red" onClick={() => setSure(true)}>
+            Remove<VisuallyHidden> {about}</VisuallyHidden>
+          </Button>
+        )}
       </Group>
     </fetcher.Form>
   );
 }
 
-function Hours({ hours }: { hours: Loaded['hours'] }) {
+function Hours({ hours, off }: { hours: Loaded['hours']; off: boolean }) {
+  const { words } = useClub();
   const fetcher = useFetcher<Saved>();
   const formKey = useFormKey(fetcher.data?.saved);
   return (
@@ -323,8 +337,13 @@ function Hours({ hours }: { hours: Loaded['hours'] }) {
         Your hours
       </Title>
       <Text size="sm">
-        Members can book within these, every week. Anything you already have on the schedule is left out.
+        Members can book within these, every week. Your {words.session.many} and other training are left out.
       </Text>
+      {off && (
+        <Text size="sm" fw={600}>
+          Booking is off. To turn it on, switch on “Members can book training with me” above, then save.
+        </Text>
+      )}
       {weekdays.map((name, i) => {
         const those = hours.filter(({ weekday }) => weekday === i + 1);
         if (those.length === 0) return null;
@@ -384,7 +403,7 @@ function DaysOff({ off, today }: { off: Loaded['off']; today: string }) {
         Days off
       </Title>
       <Text size="sm">
-        Nobody can book training with you on these. What’s already booked stays until you cancel it.
+        Add days when nobody can book training with you. What’s already booked stays until you cancel it.
       </Text>
       {off.map(({ date, text }) => (
         <Removable
@@ -410,10 +429,16 @@ function DaysOff({ off, today }: { off: Loaded['off']; today: string }) {
 }
 
 export default function ManageTraining() {
-  const { today, settings, hours, off, requests, upcoming, others } = useLoaderData<typeof loader>();
+  const { zone, today, settings, hours, off, requests, upcoming, others } = useLoaderData<typeof loader>();
+  const { words } = useClub();
   return (
     <Stack gap="xl">
-      <Title order={1}>Training</Title>
+      <div>
+        <Title order={1}>Your training</Title>
+        <Text size="sm" c="dimmed">
+          Times are in {zone}
+        </Text>
+      </div>
       {requests.length > 0 && (
         <Stack component="section" gap="xs">
           <Title order={2} size="h4">
@@ -434,13 +459,13 @@ export default function ManageTraining() {
       {others.length > 0 && (
         <Stack component="section" gap="xs">
           <Title order={2} size="h4">
-            With everyone else
+            Training with other {words.host.many}
           </Title>
           <BookedList rows={others} giving others />
         </Stack>
       )}
       <Settings settings={settings} noHours={hours.length === 0} />
-      <Hours hours={hours} />
+      <Hours hours={hours} off={!settings.offers} />
       <DaysOff off={off} today={today} />
     </Stack>
   );

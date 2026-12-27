@@ -232,7 +232,7 @@ export function StopBar({ column, startsHere, weeksAhead, paidThrough, className
         {paidThrough ? `Paid through ${unbroken(paidThrough)}` : 'Not open yet'}
         <span className={styles.why}>
           {paidThrough
-            ? '. Renew to book after that.'
+            ? '. Renew with the club to book after that.'
             : `. Booking opens ${weeksAhead} ${weeksAhead === 1 ? 'week' : 'weeks'} ahead.`}
         </span>
       </Text>

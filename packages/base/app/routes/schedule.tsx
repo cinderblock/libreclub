@@ -3,7 +3,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSPropert
 import { data, isRouteErrorResponse, Link, useNavigate, useNavigation } from 'react-router';
 import modules from '#modules';
 import { cancelTerms, longDate, weekOf, weeksBetween, type CancelTerms } from '../../server/allowance';
-import { CHECK_IN_EARLY, keptTrack } from '../../server/attendance';
+import { CHECK_IN_EARLY, CHECK_IN_LATE, keptTrack } from '../../server/attendance';
 import { beforeCancelling, book, cancelBooking, promotes, reachedMinimum, type BookResult } from '../../server/booking';
 import { appContext, type App } from '../../server/context';
 import type { ScheduleEntry } from '../../server/module';
@@ -52,7 +52,7 @@ interface Listed extends Omit<Row, 'hosting' | 'promotes' | 'counted'>, CancelTe
   ended: boolean;
   /** After the day the viewer is paid through. */
   unpaid: boolean;
-  /** For staff, while people are arriving. */
+  /** For staff, from when people arrive until a while after, if nobody was checked in by then. */
   checkIn: boolean;
 }
 
@@ -195,7 +195,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
         row.status === 'scheduled' &&
         row.booked > 0 &&
         row.startsAt - CHECK_IN_EARLY <= now.getTime() &&
-        row.endsAt > now.getTime(),
+        (row.endsAt > now.getTime() || (row.came === null && row.endsAt + CHECK_IN_LATE > now.getTime())),
     });
   }
   const { sessions: later, more } = await planned(d1, club.timeZone, until, now);
@@ -308,7 +308,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Bo
       if (result.reason === 'hosting') return { problem: `You’re the ${host.one} for this ${session.one}.` };
       if (result.reason === 'week-used') return { problem: `You’ve used all your ${session.many} for that week.` };
       if (result.reason === 'unpaid')
-        return { problem: `Paid through ${longDate(viewer.paidThrough!)}. Renew to book after that.` };
+        return { problem: `Paid through ${longDate(viewer.paidThrough!)}. Renew with the club to book after that.` };
       return { problem: problems[result.reason] };
     }
     case 'cancel': {
@@ -421,19 +421,27 @@ function Times({ start, end, host }: { start: string; end: string; host: string 
   );
 }
 
+/** Whether there's nothing more to do with it. */
+const isPast = (session: Listed) => session.ended && !session.checkIn;
+
 function SessionCard({ session, usedUp, staff }: { session: Listed; usedUp: boolean; staff: boolean }) {
   const booking = useBooking(session);
   const scheduled = session.status === 'scheduled';
   const open = scheduled && !session.ended;
+  const barred = session.unpaid && !session.mine && !session.started;
   return (
-    <Card withBorder className={styles.card} data-ended={session.ended || undefined}>
+    <Card
+      withBorder
+      className={`${styles.card} ${barred ? styles.later : ''}`}
+      data-ended={isPast(session) || undefined}
+    >
       <div className={styles.about}>
         <Anchor fw={600} component={Link} to={`/sessions/${session.id}`} td={scheduled ? undefined : 'line-through'}>
           {session.title}
         </Anchor>
         <Times start={session.start} end={session.end} host={session.host} />
         {open && <Standing booking={booking} />}
-        {open && !session.started && !session.hosting && <CancelBy session={booking.shown} roomy />}
+        {open && !session.started && !session.hosting && !barred && <CancelBy session={booking.shown} roomy />}
         {scheduled && session.ended && session.mine === 'booked' && (
           <Text size="sm" c="dimmed">
             You had a spot
@@ -462,22 +470,24 @@ function SessionCard({ session, usedUp, staff }: { session: Listed; usedUp: bool
           Cancelled
         </Badge>
       )}
-      {scheduled && !session.started && (
+      {scheduled && !session.started && !barred && (
         <BookButton booking={booking} blocked={session.unpaid ? 'unpaid' : usedUp ? 'limit' : undefined} />
       )}
     </Card>
   );
 }
 
-function LaterCard({ session }: { session: Later }) {
+function LaterCard({ session, unpaid }: { session: Later; unpaid: boolean }) {
   return (
     <Card withBorder className={`${styles.card} ${styles.later}`}>
       <div className={styles.about}>
         <Text fw={600}>{session.title}</Text>
         <Times start={session.start} end={session.end} host={session.host} />
-        <Text size="sm" c="dimmed">
-          Booking opens {unbroken(session.opens)}
-        </Text>
+        {!unpaid && (
+          <Text size="sm" c="dimmed">
+            Booking opens {unbroken(session.opens)}
+          </Text>
+        )}
       </div>
     </Card>
   );
@@ -491,14 +501,19 @@ function EntryCard({ entry }: { entry: Entry }) {
           {entry.title}
         </Anchor>
         <Times start={entry.start} end={entry.end} host={entry.detail} />
-        {entry.note && !entry.ended && <Text size="sm">{entry.note}</Text>}
+        {!entry.ended && (
+          <Badge mt={4} variant="light" color={entry.settled ? 'green' : 'yellow'}>
+            {entry.standing}
+          </Badge>
+        )}
       </div>
     </Card>
   );
 }
 
 /** Whether nothing is still to come on it. */
-const isOver = (day: Day) => day.later.length === 0 && [...day.sessions, ...day.entries].every(({ ended }) => ended);
+const isOver = (day: Day) =>
+  day.later.length === 0 && day.sessions.every(isPast) && day.entries.every(({ ended }) => ended);
 
 const isEmpty = (day: Day) => day.later.length + day.sessions.length + day.entries.length === 0;
 
@@ -511,9 +526,11 @@ interface DayProps {
   /** Only a strip in the calendar, because nothing is ever on that weekday. */
   narrow: boolean;
   staff: boolean;
+  /** After the day the viewer is paid through. */
+  unpaid: boolean;
 }
 
-function DaySection({ day, column, times, shown, narrow, staff }: DayProps) {
+function DaySection({ day, column, times, shown, narrow, staff, unpaid }: DayProps) {
   return (
     <section
       className={styles.day}
@@ -552,7 +569,7 @@ function DaySection({ day, column, times, shown, narrow, staff }: DayProps) {
               />
             ))}
             {later.map(session => (
-              <LaterCard key={session.key} session={session} />
+              <LaterCard key={session.key} session={session} unpaid={unpaid} />
             ))}
           </div>
         );
@@ -590,6 +607,7 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
   );
   const all = weeks.flatMap(week => week.days);
   const lastDay = all.at(-1)!.date;
+  const firstUnpaid = all.find(day => unpaid(day.date) && day.when !== 'past' && !isOver(day));
   const ahead = weeks.length - back;
   const lookBack = useLookBack(back);
   const limitFor = (date: string) => limits.find(week => week.first <= date && date <= week.last);
@@ -705,7 +723,7 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                             <WeekHeading
                               className={`${styles.row} ${styles.listOnly}`}
                               range={`${shown.firstDay} – ${shown.lastDay}`}
-                              note={unpaid(shown.first) ? `Paid through ${paidThrough!.long}` : 'Not open yet'}
+                              note={unpaid(shown.first) ? undefined : 'Not open yet'}
                             />
                           ))}
                         {begins && (shown.last <= lastDay || !more) && (
@@ -719,7 +737,9 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                             days={days.filter(other => limitFor(other.date) === shown && !unpaid(other.date)).length}
                             continued={!begins}
                             startsHere={shown.first >= first}
-                            endsHere={shown.last <= days[6]!.date}
+                            endsHere={
+                              shown.last <= days[6]!.date || (unpaid(shown.last) && paidThrough!.date <= days[6]!.date)
+                            }
                           />
                         )}
                         {column === stops && (
@@ -735,6 +755,11 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                             paidThrough={stopsUnpaid ? paidThrough!.long : null}
                           />
                         )}
+                        {day === firstUnpaid && (
+                          <Text size="sm" mt="lg" className={styles.listOnly} data-unpaid>
+                            Paid through {unbroken(paidThrough!.long)}. Renew with the club to book after that.
+                          </Text>
+                        )}
                         <DaySection
                           day={day}
                           column={column + 1}
@@ -742,6 +767,7 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                           shown={shown}
                           narrow={isNarrow(column + 1)}
                           staff={staff}
+                          unpaid={unpaid(day.date)}
                         />
                       </Fragment>
                     );

@@ -119,7 +119,7 @@ Cameron's request (2026-12-27): help an owner decide about staffing and scheduli
 
 Cameron's yes (2026-12-27): coaches tap who showed up, which makes no-shows known.
 
-- **On the session's page, for staff,** the list of who booked becomes a list to tap, from 30 minutes before the start and with no end, so a mistake can be fixed later. The schedule links to it while it's on.
+- **On the session's page, for staff,** the list of who booked becomes a list to tap, from 30 minutes before the start and with no end, so a mistake can be fixed later. The schedule links to it while it's on, and for two hours after if nobody was checked in by then.
 - **No-shows count only when someone kept track:** at least one person checked in, or staff pressed "Nobody came" (`keptTrack` in `server/attendance.ts`). A forgotten check-in isn't a room full of no-shows.
 - **Not built:** people who come without booking, members checking themselves in, and anything that happens to a no-show.
 
@@ -133,6 +133,7 @@ Cameron's request (2026-12-27): regular sessions and individual training happen 
 - **A request holds the time** until the host answers. One that nobody answers before it starts goes away.
 - **One statement decides** (`ask` in `server/training.ts`), so two people can't get the same time.
 - **Weekly limits, the cancellation cutoff, and paid-through dates don't apply to training.** It's usually paid for separately. Either side can cancel until it starts.
+- **Requests waiting for an answer** are counted in the menu, next to open reports.
 - **Owners see everyone's** under Manage. Only the host answers or changes their own.
 - **Not built:** repeating training every week, staff booking for a member, packages of sessions, training in the insights, and a warning when a new weekly session lands on booked training.
 
@@ -166,6 +167,7 @@ Cameron's request (2026-12-27): regular sessions and individual training happen 
 - [x] Weekly limits and the cancellation cutoff (see "Weekly limits")
 - [ ] A cutoff for booking
 - [x] Check-in and no-shows
+- [x] Gemini 4 Neon review of check-in, paid-through dates, and training (2026-12-27). Not taken: saving the "Members can book training with me" switch right away. A line under the hours says when booking is off instead.
 - [ ] Editing a series, one-off sessions
 - [ ] Removing or pausing a member, plans tracked by staff, photo, emergency contact
 - [x] Gym module: daily workout, scores, personal records, leaderboards (see "Gym module")

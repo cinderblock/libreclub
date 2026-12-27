@@ -1,18 +1,23 @@
 import type { Module } from '@libreclub/base/server/module';
 import { clearDemo, fillDemo } from './server/demo';
 import { trainingNotices } from './server/tell';
-import { coachesFor, trainingOf } from './server/training';
+import { coachesFor, trainingOf, upcomingOf } from './server/training';
 
 /** Time with one of the hosts, for one person or a few together. */
 export default {
   menu: [{ to: '/training', label: 'Training' }],
   manageMenu: [{ to: '/manage/training', label: 'Training' }],
   sessionLinks: async () => [],
+  async waiting({ d1, club }, viewer) {
+    const upcoming = await upcomingOf(d1, viewer.id, club.timeZone, new Date());
+    const asked = upcoming.filter(row => row.coachId === viewer.id && row.status === 'asked');
+    return { '/manage/training': asked.length };
+  },
   async scheduleLinks({ d1 }, viewer) {
     const coaches = await coachesFor(d1, viewer.id);
     return coaches.length > 0 ? [{ to: '/training', label: 'Book training' }] : [];
   },
-  async scheduleEntries({ d1 }, viewer, from, until) {
+  async scheduleEntries({ d1, club }, viewer, from, until) {
     const training = await trainingOf(d1, viewer.id, from, until, new Date());
     return training.map(row => {
       const giving = row.coachId === viewer.id;
@@ -21,7 +26,15 @@ export default {
         key: `training-${row.id}`,
         title: 'Training',
         detail: `${giving ? row.member : row.coach}${more}`,
-        note: row.status === 'asked' ? (giving ? 'Needs your answer' : 'Not confirmed yet') : undefined,
+        standing:
+          row.status === 'asked'
+            ? giving
+              ? 'Needs your answer'
+              : 'Not confirmed yet'
+            : giving
+              ? `You’re the ${club.words.host.one}`
+              : 'Booked',
+        settled: row.status === 'booked',
         to: giving ? '/manage/training' : '/training',
         localDate: row.localDate,
         startsAt: row.startsAt,

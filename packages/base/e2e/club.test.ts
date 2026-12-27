@@ -371,7 +371,7 @@ test('the owner cancels a class and everyone in it hears about it', async () => 
 test('cancelling late asks first, and still counts toward the week', async () => {
   await owner.goto('/manage/members');
   await owner.waitForLoadState('networkidle');
-  await owner.getByRole('button', { name: /^Change the weekly limit .* for Ana$/ }).click();
+  await owner.getByRole('button', { name: /^Edit the weekly limit .* for Ana$/ }).click();
   await owner.getByLabel('a week', { exact: false }).first().fill('2');
   await owner.getByText('Thu', { exact: true }).click();
   await shot(owner, 'member-week');
@@ -417,18 +417,19 @@ test('a member books up to the day they are paid through', async () => {
 
   await owner.goto('/manage/members');
   await owner.waitForLoadState('networkidle');
-  await owner.getByRole('button', { name: /^Change the weekly limit .* for Ana$/ }).click();
+  await owner.getByRole('button', { name: /^Edit the weekly limit .* for Ana$/ }).click();
   await owner.getByLabel('Paid through').fill('2020-01-05');
   await owner.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(owner.getByText('Was paid through Jan 5, 2020')).toBeVisible();
 
   await ana.reload();
   await expect(ana.locator('[data-stop]').first()).toHaveText(
-    'Paid through January 5, 2020. Renew to book after that.',
+    'Paid through January 5, 2020. Renew with the club to book after that.',
   );
   await ana.setViewportSize(phone);
   await expect(ana.getByRole('button', { name: /^Book:/ })).toHaveCount(0);
-  await expect(ana.getByRole('button', { name: /^Not paid yet:/ }).first()).toBeVisible();
+  await expect(ana.locator('[data-unpaid]')).toBeVisible();
+  await expect(ana.getByRole('button', { name: /^Book:/ })).toHaveCount(0);
   await shot(ana, 'unpaid');
 });
 

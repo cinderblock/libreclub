@@ -16,7 +16,9 @@ function PersonCheck({ person }: { person: Expected }) {
   return (
     <Checkbox
       size="md"
-      py={6}
+      py={10}
+      // The whole row is something to tap.
+      styles={{ labelWrapper: { flex: 1 }, label: { display: 'block' } }}
       label={unbroken(person.name)}
       checked={sent ? sent === 'yes' : person.came}
       error={fetcher.state === 'idle' && fetcher.data?.problem}
@@ -41,7 +43,11 @@ export function CheckIn({ people, nobody, started }: { people: Expected[]; nobod
         Who’s here? ({came} of {people.length})
       </Title>
       <Text size="sm" c="dimmed">
-        {nobody ? 'Marked as nobody came.' : 'Tap each person who came. The rest count as no-shows.'}
+        {nobody
+          ? 'Marked as nobody came.'
+          : came === 0
+            ? 'Tap each person who came. It saves right away.'
+            : 'It saves as you tap. Anyone unchecked counts as a no-show.'}
       </Text>
       <Stack gap={0} my="xs">
         {people.map(person => (

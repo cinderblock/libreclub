@@ -118,6 +118,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       mine,
     },
     open,
+    ended: row.endsAt <= now,
     allowance: open && !row.hosting ? await weeksBetween(d1, viewer, row.localDate, row.localDate) : [],
     cancelHours: club.cancelHours,
     /** The day the viewer is paid through, if that's before this. */
@@ -302,7 +303,7 @@ function Feedback({ thanked }: { thanked: boolean }) {
 }
 
 export default function Session({ loaderData, actionData }: Route.ComponentProps) {
-  const { session, open, attended, links, staff, zone, allowance, cancelHours, paidThrough } = loaderData;
+  const { session, open, ended, attended, links, staff, zone, allowance, cancelHours, paidThrough } = loaderData;
   const [week] = useWeeks(allowance, [session]);
   const booking = useBooking(session);
   const people = peopleAfter(loaderData.people, session, booking.shown, loaderData.viewerName);
@@ -326,15 +327,22 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
               {capitalize(words.host.one)}: {unbroken(session.host)}
             </Text>
           )}
-          {session.status === 'scheduled' && <Standing booking={booking} />}
+          {session.status === 'scheduled' &&
+            (ended && !session.mine ? (
+              <Text size="sm" c="dimmed">
+                {session.booked} of {session.capacity} booked
+              </Text>
+            ) : (
+              <Standing booking={booking} />
+            ))}
           {staff && open && session.minimum && (
             <Text size="sm" c="dimmed">
               Needs {session.minimum} to run
             </Text>
           )}
-          {week && <CancelBy session={booking.shown} />}
+          {week && !(paidThrough && !session.mine) && <CancelBy session={booking.shown} />}
         </div>
-        {open && (
+        {open && !(paidThrough && !session.mine) && (
           <BookButton
             booking={booking}
             blocked={paidThrough ? 'unpaid' : week?.left === 0 && !week.costs.get(session.id) ? 'limit' : undefined}
@@ -342,7 +350,7 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
         )}
       </Group>
       {week && <CancelRule hours={cancelHours} />}
-      {paidThrough && <Text>Paid through {unbroken(paidThrough)}. Renew to book after that.</Text>}
+      {paidThrough && <Text>Paid through {unbroken(paidThrough)}. Renew with the club to book after that.</Text>}
       {session.status === 'cancelled' && (
         <Alert color="red">
           This {words.session.one} is cancelled.{session.cancelReason && ` Reason: ${session.cancelReason}`}

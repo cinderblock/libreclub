@@ -18,9 +18,9 @@ execSync(`node migrate.ts ${mode} --persist-to "${state}"`, { stdio: 'inherit' }
 
 const log = createWriteStream(path.join(run, 'dev.log'));
 const env = { ...process.env, STATE_DIR: state, CACHE_NAME: name };
-if (values.built) execSync(`npx react-router build --mode ${mode}`, { stdio: 'inherit', env });
+if (values.built) execSync(`bunx react-router build --mode ${mode}`, { stdio: 'inherit', env });
 const start = values.built ? 'vite preview' : 'react-router dev';
-const server = spawn(`npx ${start} --mode ${mode} --port ${port}`, {
+const server = spawn(`bunx ${start} --mode ${mode} --port ${port}`, {
   shell: true,
   env,
   stdio: ['ignore', 'pipe', 'pipe'],
