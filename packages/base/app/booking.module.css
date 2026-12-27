@@ -67,63 +67,63 @@
 
 /* The calendar's narrow columns get icons. The page says so with this attribute. */
 @media (min-width: 72em) {
-  [data-compact] .spot {
+  [data-icons] .spot {
     position: absolute;
     top: 0.4rem;
     right: 0.4rem;
   }
 
-  [data-compact] .actions {
+  [data-icons] .actions {
     flex-direction: row;
     gap: 0.25rem;
   }
 
-  [data-compact] .action {
+  [data-icons] .action {
     width: 1.75rem;
     height: 1.75rem;
     padding: 0;
     border-radius: 50%;
   }
 
-  [data-compact] .label {
+  [data-icons] .label {
     display: none;
   }
 
-  [data-compact] .section {
+  [data-icons] .section {
     display: flex;
     margin: 0;
   }
 
   /* Calm until someone points at the card. */
-  [data-compact] .action[data-action='book'] {
+  [data-icons] .action[data-action='book'] {
     color: var(--mantine-primary-color-light-color);
     background: var(--mantine-primary-color-light);
   }
 
   /* Outlined, so that full sessions stand apart from open ones. */
-  [data-compact] .action[data-action='wait'] {
+  [data-icons] .action[data-action='wait'] {
     color: var(--mantine-color-dimmed);
     background: transparent;
     border-color: var(--mantine-color-default-border);
   }
 
-  [data-compact] :global(.mantine-Card-root):is(:hover, :focus-within) .action[data-action='wait'] {
+  [data-icons] :global(.mantine-Card-root):is(:hover, :focus-within) .action[data-action='wait'] {
     color: var(--mantine-primary-color-light-color);
     background: var(--mantine-primary-color-light);
   }
 
-  [data-compact] :global(.mantine-Card-root):not(:hover, :focus-within) .action[data-action='cancel'] {
+  [data-icons] :global(.mantine-Card-root):not(:hover, :focus-within) .action[data-action='cancel'] {
     color: var(--mantine-color-dimmed);
     background: transparent;
     border-color: transparent;
   }
 
-  [data-compact] :global(.mantine-Card-root):is(:hover, :focus-within) .action[data-action='book'] {
+  [data-icons] :global(.mantine-Card-root):is(:hover, :focus-within) .action[data-action='book'] {
     color: var(--button-color);
     background: var(--button-bg);
   }
 
-  [data-compact] .tip {
+  [data-icons] .tip {
     position: absolute;
     right: 0;
     bottom: calc(100% + 0.25rem);
@@ -137,18 +137,18 @@
     border-radius: var(--mantine-radius-sm);
   }
 
-  [data-compact] .action:is(:hover, :focus-visible) + .tip,
-  [data-compact] .action[data-action='none']:focus + .tip {
+  [data-icons] .action:is(:hover, :focus-visible) + .tip,
+  [data-icons] .action[data-action='none']:focus + .tip {
     display: block;
     animation: appear 100ms 150ms backwards;
   }
 
-  [data-compact] .note {
+  [data-icons] .note {
     width: 15rem;
   }
 
   /* Monday has no room to its left. */
-  [data-compact] [data-first] .note {
+  [data-icons] [data-first] .note {
     right: auto;
     left: -5.5rem;
   }
@@ -156,13 +156,13 @@
 
 /* What can't be done waits until the card is pointed at. Touch has no pointing. */
 @media (min-width: 72em) and (hover: hover) {
-  [data-compact] :global(.mantine-Card-root):not(:hover, :focus-within) .action[data-action='none'] {
+  [data-icons] :global(.mantine-Card-root):not(:hover, :focus-within) .action[data-action='none'] {
     opacity: 0;
   }
 }
 
 @media (min-width: 72em) and (pointer: coarse) {
-  [data-compact] .action {
+  [data-icons] .action {
     width: 2.5rem;
     height: 2.5rem;
   }

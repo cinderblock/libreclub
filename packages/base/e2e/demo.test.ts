@@ -105,6 +105,46 @@ test('on a wide screen the schedule is a calendar that keeps going, and the brow
     .evaluate(row => scrollTo(0, row.getBoundingClientRect().top + scrollY + 220));
   await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/demo-calendar-scrolled.png') });
 
+  // Whatever starts at the same time is side by side, all week, and later things are further down.
+  const starts = () =>
+    page
+      .locator('[data-row]')
+      .nth(2)
+      .locator('.mantine-Card-root')
+      .evaluateAll(all =>
+        all.map(card => ({
+          time: /\d+:\d+(?=\s–)/.exec(card.textContent)![0],
+          top: Math.round(card.getBoundingClientRect().top),
+        })),
+      );
+  const byTime = Map.groupBy(await starts(), ({ time }) => time);
+  expect(byTime.size).toBeGreaterThan(3);
+  for (const same of byTime.values()) expect(new Set(same.map(({ top }) => top)).size).toBe(1);
+  expect(new Set([...byTime.values()].map(same => same[0]!.top)).size).toBe(byTime.size);
+  // Day names and cards fill their column.
+  const widths = await page
+    .locator('[data-row]')
+    .nth(2)
+    .locator('section[data-when], section[data-when] h3, .mantine-Card-root')
+    .evaluateAll(all => all.map(part => Math.round(part.getBoundingClientRect().width)));
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+  // The compact one closes the gaps.
+  const tall = () =>
+    page
+      .locator('[data-row]')
+      .nth(2)
+      .evaluate(row => row.getBoundingClientRect().height);
+  const aligned = await tall();
+  const views = page.getByRole('radiogroup', { name: 'View' });
+  await views.getByText('Compact').click();
+  await expect.poll(tall).toBeLessThan(aligned);
+  await page.reload();
+  expect(await tall()).toBeLessThan(aligned);
+  await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/demo-calendar-compact.png') });
+  await page.waitForLoadState('networkidle');
+  await views.getByText('Calendar').click();
+  await expect.poll(tall).toBe(aligned);
+
   // It goes past what can be booked.
   await expect(async () => {
     await page.mouse.wheel(0, 3000);

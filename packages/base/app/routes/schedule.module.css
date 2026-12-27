@@ -4,6 +4,11 @@
   flex-direction: column;
 }
 
+/* Only the calendar gives each start time its own place. */
+.slot {
+  display: contents;
+}
+
 /* In the list, a member's own week can go on past the end of a row, and its heading stays in view until then. */
 .week,
 .days {
@@ -108,7 +113,7 @@
     top: calc(var(--heading) + 0.5rem);
     z-index: 2;
     display: flex;
-    grid-row: 1 / span 2;
+    grid-row: 1 / -1;
     align-self: start;
     margin-top: 0.5rem;
   }
@@ -136,6 +141,34 @@
     inset: calc(-1 * var(--bars)) 0 100%;
     content: '';
     background: var(--mantine-color-body);
+  }
+
+  /* Sessions that start at the same time are side by side, all week. */
+  .aligned .days {
+    grid-template-rows: var(--bars) 2.5rem repeat(var(--slots), auto);
+  }
+
+  .aligned .day {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-row: 2 / -1;
+    gap: 0;
+  }
+
+  .aligned .slot {
+    display: flex;
+    grid-column: 1;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  /* Reaches down beside the sessions, which gives it room to stay in view. */
+  .aligned .date {
+    grid-row: 1 / -1;
+    grid-column: 1;
+    align-self: start;
   }
 
   .calendar .day[data-when='past'] .date {
