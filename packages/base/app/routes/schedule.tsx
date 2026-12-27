@@ -11,7 +11,7 @@ import { isStaff, viewerContext } from '../../server/viewer';
 import { BookButton, Standing, useBooking } from '../booking';
 import type { BookingAnswer } from '../optimistic';
 import { pageTitle, useClub } from '../root';
-import { CancelBy, CancelRule, useWeeks, WeekBar, WeekCounter, WeekHeading, type ShownWeek } from '../week';
+import { CancelBy, CancelRule, StopBar, useWeeks, WeekBar, WeekCounter, WeekHeading, type ShownWeek } from '../week';
 import { unbroken } from '../words';
 import type { Route } from './+types/schedule';
 import styles from './schedule.module.css';
@@ -84,6 +84,8 @@ const formatter = (options: Intl.DateTimeFormatOptions) =>
 const monthDay = formatter({ month: 'short', day: 'numeric' });
 const longDay = formatter({ weekday: 'long', month: 'long', day: 'numeric' });
 const weekday = formatter({ weekday: 'short' });
+
+const dayBefore = (date: string) => new Date(Date.parse(date) - 86_400_000).toISOString().slice(0, 10);
 
 const minutesOf = (at: number, timeZone: string) => {
   const { hour, minute } = Temporal.Instant.fromEpochMilliseconds(at).toZonedDateTimeISO(timeZone);
@@ -186,6 +188,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
       .filter(week => week.last >= today)
       .map(week => ({ ...week, bookable: week.first <= lastBookable })),
     cancelHours: club.cancelHours,
+    weeksAhead: DAYS_AHEAD / 7,
   };
 }
 
@@ -416,7 +419,7 @@ function NothingLeft({ days }: { days: Day[] }) {
 }
 
 export default function Schedule({ loaderData }: Route.ComponentProps) {
-  const { weeks, more, staff, zone, allowance, cancelHours, failed = false }: Loaded = loaderData;
+  const { weeks, more, staff, zone, allowance, cancelHours, weeksAhead, failed = false }: Loaded = loaderData;
   const { words } = useClub();
   const [view, setView] = useState<View>(loaderData.view);
   const limits = useWeeks(
@@ -477,7 +480,12 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
             const times = [
               ...new Set(days.flatMap(day => [...day.sessions, ...day.later]).map(session => session.minutes)),
             ].sort((a, b) => a - b);
-            const barred = days.some(day => bookable.has(limitFor(day.date)?.first ?? ''));
+            // Where the member's weeks can't be booked yet. The bars stop there, so another one says why.
+            const stops = days.findIndex(day => {
+              const week = limitFor(day.date);
+              return week && !bookable.has(week.first);
+            });
+            const barred = stops >= 0 || days.some(day => bookable.has(limitFor(day.date)?.first ?? ''));
             return (
               <div key={first} className={styles.week} data-row data-bars={barred || undefined}>
                 <WeekHeading
@@ -508,6 +516,7 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                             <WeekHeading
                               className={`${styles.row} ${styles.listOnly}`}
                               range={`${shown.firstDay} – ${shown.lastDay}`}
+                              note="Not open yet"
                             />
                           ))}
                         {begins && (shown.last <= lastDay || !more) && (
@@ -522,6 +531,16 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                             continued={!begins}
                             startsHere={shown.first >= first}
                             endsHere={shown.last <= days[6]!.date}
+                          />
+                        )}
+                        {column === stops && (
+                          <StopBar
+                            className={styles.bar}
+                            column={column + 1}
+                            startsHere={
+                              shown?.first === day.date && bookable.has(limitFor(dayBefore(day.date))?.first ?? '')
+                            }
+                            weeksAhead={weeksAhead}
                           />
                         )}
                         <DaySection day={day} column={column + 1} times={times} shown={shown} />

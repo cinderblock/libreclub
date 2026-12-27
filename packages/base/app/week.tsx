@@ -208,8 +208,44 @@ export function WeekBar({ week, column, days, continued, startsHere, endsHere, c
   );
 }
 
+interface StopProps {
+  column: number;
+  /** Whether the last bar ended right before it. In later rows, it only goes on. */
+  startsHere: boolean;
+  weeksAhead: number;
+  className?: string;
+}
+
+/** Takes over where the bars stop, to the end of the row, and says why there are no more. */
+export function StopBar({ column, startsHere, weeksAhead, className = '' }: StopProps) {
+  return (
+    <div
+      className={`${styles.bar} ${styles.stop} ${className}`}
+      style={{ gridColumn: `${column} / -1` }}
+      data-stop
+      data-starts={startsHere || undefined}
+      aria-hidden={!startsHere || undefined}
+    >
+      <Text size="sm" truncate>
+        Not open yet
+        <span className={styles.why}>
+          . Booking opens {weeksAhead} {weeksAhead === 1 ? 'week' : 'weeks'} ahead.
+        </span>
+      </Text>
+    </div>
+  );
+}
+
+interface HeadingProps {
+  title?: string;
+  range: string;
+  /** Why there's nothing to count. */
+  note?: string;
+  className?: string;
+}
+
 /** The same line between weeks, when there's nothing to count in them. */
-export function WeekHeading({ title, range, className = '' }: { title?: string; range: string; className?: string }) {
+export function WeekHeading({ title, range, note, className = '' }: HeadingProps) {
   return (
     <div className={`${styles.week} ${styles.sticky} ${className}`}>
       <Text component="h2" fw={700} lh={1.3}>
@@ -224,6 +260,11 @@ export function WeekHeading({ title, range, className = '' }: { title?: string; 
           range
         )}
       </Text>
+      {note && (
+        <Text size="sm" c="dimmed">
+          {note}
+        </Text>
+      )}
     </div>
   );
 }

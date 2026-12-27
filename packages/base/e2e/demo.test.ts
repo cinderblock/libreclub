@@ -155,6 +155,15 @@ test('on a wide screen the schedule is a calendar that keeps going, and the brow
   await page.waitForLoadState('networkidle');
   await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/demo-calendar-later.png') });
 
+  // Where the bars stop, another says why.
+  await expect(page.locator('[data-stop][data-starts]')).toHaveCount(1);
+  const stop = page.locator('[data-stop]').last();
+  await expect(stop).toHaveText('Not open yet. Booking opens 4 weeks ahead.');
+  await page.locator('[data-stop][data-starts]').evaluate(bar => {
+    scrollTo(0, bar.getBoundingClientRect().top + scrollY - 200);
+  });
+  await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/demo-calendar-stops.png') });
+
   // Without a connection, what's already there stays.
   await page.route(
     url => url.pathname.endsWith('.data'),

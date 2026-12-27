@@ -94,6 +94,7 @@ Cameron's request (2026-12-26): the schedule should look like an endless weekly 
 - **Three views, one page:** a calendar with seven days side by side, a compact one, and a list. In the calendar, each start time of the week has its own row, so 9 AM is never beside noon (Cameron, 2026-12-27). Compact closes the gaps. `schedule.module.css` turns one into the other, so there's nothing to load when switching. Below 72em it's always the list.
 - **The choice is a cookie** (`schedule-view`), so the server sends the right view at once.
 - **Every row starts on Monday,** and a member's own week is a bar over the days it covers, with how many they have left (Cameron, 2026-12-26). It goes on in the next row, like a long event in a calendar. The list is still divided by the member's own weeks. Rows used to start where the member's week did, so the demo's calendar started on a different day every night.
+- **Where the bars stop, a dashed one says why** (Cameron, 2026-12-27). The only reason so far is that booking isn't open yet. Paid-through dates would be another, but the app doesn't have them.
 - **Scrolling adds weeks,** by changing `?weeks=` in the address. Going back returns to the same place. It stops at a year, or when no series goes on.
 - **Past the four weeks that can be booked,** sessions come from the series (`planned` in `server/schedule.ts`) and say when booking opens. They aren't in the database yet.
 - **Days gone by** show only in the calendar, and only for this week.

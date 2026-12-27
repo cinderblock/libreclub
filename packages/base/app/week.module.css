@@ -63,6 +63,14 @@ html:has(.sticky) {
   margin-inline-start: auto;
 }
 
+/* Where the member's weeks can't be booked. */
+.stop {
+  color: var(--mantine-color-dimmed);
+  background: var(--mantine-color-body);
+  border-color: var(--mantine-color-default-border);
+  border-style: dashed;
+}
+
 /* One day wide, where the dots show how many there are in all. */
 @container (max-width: 14rem) {
   .unit {
@@ -72,6 +80,12 @@ html:has(.sticky) {
 
 @container (max-width: 28rem) {
   .range {
+    display: none;
+  }
+}
+
+@container (max-width: 22rem) {
+  .why {
     display: none;
   }
 }
