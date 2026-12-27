@@ -91,7 +91,7 @@ test('on a wide screen the schedule is a calendar that keeps going, and the brow
   // It goes past what can be booked.
   await expect(async () => {
     await page.mouse.wheel(0, 3000);
-    await expect(page.getByText(/^Book from\s/).first()).toBeVisible({ timeout: 500 });
+    await expect(page.getByText(/^Booking opens\s/).first()).toBeVisible({ timeout: 500 });
     expect(await days.count()).toBeGreaterThan(8 * 7);
   }).toPass();
   await page.waitForLoadState('networkidle');
@@ -104,7 +104,7 @@ test('on a wide screen the schedule is a calendar that keeps going, and the brow
   );
   await expect(async () => {
     await page.mouse.wheel(0, 6000);
-    await expect(page.getByText('Couldn’t connect, so this may be out of date.')).toBeVisible({ timeout: 500 });
+    await expect(page.getByText('Couldn’t load more weeks. Spots may be out of date.')).toBeVisible({ timeout: 500 });
   }).toPass();
   expect(await days.count()).toBeGreaterThan(8 * 7);
   await page.unrouteAll();
@@ -115,7 +115,7 @@ test('on a wide screen the schedule is a calendar that keeps going, and the brow
   await page.goto('/schedule');
   await page.waitForLoadState('networkidle');
   await page.getByRole('radiogroup', { name: 'View' }).getByText('List').click();
-  const wide = () => page.locator('main').evaluate(main => main.getBoundingClientRect().width);
+  const wide = () => days.last().evaluate(day => day.parentElement!.getBoundingClientRect().width);
   await expect.poll(wide).toBeLessThan(800);
   await page.reload();
   expect(await wide()).toBeLessThan(800);

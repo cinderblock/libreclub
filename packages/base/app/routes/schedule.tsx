@@ -269,7 +269,7 @@ function MoreWeeks({ to, failed }: { to: string; failed: boolean }) {
     <Group ref={end} justify="center" mt="md">
       {failed && (
         <Text size="sm" role="alert">
-          Couldn’t connect, so this may be out of date.
+          Couldn’t load more weeks. Spots may be out of date.
         </Text>
       )}
       <Button component={Link} to={to} replace preventScrollReset variant="default" loading={state === 'loading'}>
@@ -280,9 +280,11 @@ function MoreWeeks({ to, failed }: { to: string; failed: boolean }) {
 }
 
 function Times({ start, end, host }: { start: string; end: string; host: string | null }) {
+  // "6:00 – 7:00 AM", when both are in the same half of the day.
+  const from = start.slice(-3) === end.slice(-3) ? start.slice(0, -3) : start;
   return (
     <Text size="sm">
-      {unbroken(start)} – {unbroken(end)}
+      {unbroken(from)} – {unbroken(end)}
       {host && (
         <>
           <span className={styles.dot}> · </span>
@@ -332,7 +334,7 @@ function LaterCard({ session }: { session: Later }) {
         <Text fw={600}>{session.title}</Text>
         <Times start={session.start} end={session.end} host={session.host} />
         <Text size="sm" c="dimmed">
-          Book from {unbroken(session.opens)}
+          Booking opens {unbroken(session.opens)}
         </Text>
       </div>
     </Card>
@@ -347,7 +349,7 @@ function DaySection({ day, shown }: { day: Day; shown: ShownWeek | undefined }) 
     <section className={styles.day} data-when={day.when} data-over={isOver(day) || undefined}>
       <Title order={3} size="h4" className={styles.date} aria-current={day.when === 'today' ? 'date' : undefined}>
         <span className={styles.long}>{day.long}</span>
-        <span className={styles.short}>{day.short}</span>
+        <span className={styles.short}>{day.when === 'today' ? `Today · ${day.short}` : day.short}</span>
       </Title>
       {day.sessions.map(session => (
         <SessionCard key={session.id} session={session} usedUp={shown?.left === 0 && !shown.costs.get(session.id)} />
@@ -375,12 +377,15 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
   }
 
   return (
-    <Stack className={view === 'calendar' ? styles.calendar : undefined}>
+    <Stack className={`${styles.page} ${view === 'calendar' ? styles.calendar : ''}`}>
       <Group justify="space-between" align="flex-end">
         <div>
           <Title order={1}>Schedule</Title>
           <Text size="sm" c="dimmed">
-            Times are in {zone}
+            Times are in {zone} · {/* Up here, because the end of the page keeps moving away. */}
+            <Anchor component={Link} to="/report" inherit style={{ whiteSpace: 'nowrap' }}>
+              Report a problem
+            </Anchor>
           </Text>
         </div>
         <SegmentedControl
@@ -394,13 +399,6 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
           ]}
         />
       </Group>
-      {/* Up here, because the end of the page keeps moving away. */}
-      <Text size="sm">
-        Something broken, dirty, or run out?{' '}
-        <Anchor component={Link} to="/report" inherit>
-          Report a problem
-        </Anchor>
-      </Text>
       {allowance.length > 0 && <CancelRule hours={cancelHours} />}
       {empty ? (
         <Text>
@@ -416,11 +414,11 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
           const shown = limits.find(week => week.first === first);
           const bookable = days.some(day => day.sessions.length > 0);
           return (
-            <div key={first}>
+            <div key={first} className={styles.week}>
               {shown && bookable ? (
                 <WeekCounter week={shown} follows={i > 0} sticky />
               ) : (
-                <WeekHeading title={i === 0 ? 'This week' : i === 1 ? 'Next week' : 'Week of'} range={range} />
+                <WeekHeading title={['This week', 'Next week'][i]} range={range} />
               )}
               {days.every(isOver) && (
                 <Text className={styles.nothing} mt="sm">

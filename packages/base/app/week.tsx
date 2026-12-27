@@ -134,14 +134,20 @@ export function WeekCounter({ week, follows, sticky }: { week: ShownWeek; follow
 }
 
 /** The same line between weeks, when there's nothing to count in them. */
-export function WeekHeading({ title, range }: { title: string; range: string }) {
+export function WeekHeading({ title, range }: { title?: string; range: string }) {
   return (
     <div className={`${styles.week} ${styles.sticky}`}>
       <Text component="h2" fw={700} lh={1.3}>
-        {title}{' '}
-        <Text span size="sm" fw={400} c="dimmed" className={styles.day}>
-          {range}
-        </Text>
+        {title ? (
+          <>
+            {title}{' '}
+            <Text span size="sm" fw={400} c="dimmed" className={styles.day}>
+              {range}
+            </Text>
+          </>
+        ) : (
+          range
+        )}
       </Text>
     </div>
   );

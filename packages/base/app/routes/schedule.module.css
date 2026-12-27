@@ -45,16 +45,25 @@
     display: flex;
   }
 
-  /* The only page that uses the whole width, with the menu lined up above it. */
-  body:has(main > .calendar) :global(.mantine-Container-root) {
+  /* The only page that uses the whole width, with the menu lined up above it. In both views, so the switch stays put. */
+  body:has(main > .page) :global(.mantine-Container-root) {
     max-width: 100rem;
+  }
+
+  .page:not(.calendar) .week {
+    max-width: 43rem;
   }
 
   .calendar .days {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 0.5rem;
-    margin-top: 0.5rem;
+  }
+
+  /* One height for every week's heading, because the days stop right below it. */
+  .calendar .week > :first-child {
+    box-sizing: border-box;
+    height: 4rem;
   }
 
   .calendar .day {
@@ -65,9 +74,12 @@
   }
 
   .calendar .date {
-    padding: 0.15rem 0.5rem;
+    position: sticky;
+    top: 4rem;
+    z-index: 1;
+    padding: 0.3rem 0.5rem;
     font-size: 1rem;
-    border-radius: var(--mantine-radius-sm);
+    background: var(--mantine-color-body);
   }
 
   .calendar .day[data-when='past'] .date {
@@ -102,7 +114,11 @@
   }
 
   .calendar .card[data-ended] {
-    background: transparent;
+    background: var(--mantine-color-default-hover);
+  }
+
+  .calendar .card[data-ended] a {
+    color: var(--mantine-color-dimmed);
   }
 
   .calendar .card :global(.mantine-Badge-root) {
