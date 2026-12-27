@@ -1,7 +1,13 @@
 import type { ClubSettings } from './config';
 
-interface Picture {
-  src: string;
+/** A photo in several sizes and formats, from an import ending in `&as=picture`. */
+export interface Sizes {
+  sources: Record<string, string>;
+  img: { src: string; w: number; h: number };
+}
+
+export interface Picture {
+  src: string | Sizes;
   alt: string;
 }
 

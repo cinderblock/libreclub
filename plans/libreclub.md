@@ -76,6 +76,12 @@ Cameron's request (2026-12-26): members often get a number of sessions a week, a
 - **Limits apply only to new bookings.** Lowering one never removes a booking.
 - **Not built:** a different cutoff for one weekly session, named plans, and carrying unused sessions over.
 
+## Load speed
+
+- **Photos:** import a website photo with `?w=480;800;1200&format=avif;webp;jpg&as=picture`, and the build makes every size and format. `app/photo.tsx` lets the browser choose.
+- **Caching:** `public/_headers` lets browsers keep everything in `/assets` for a year. Those names change with the content.
+- **Styles:** `mantine-styles.ts` leaves out the styles of Mantine components no page uses. It reads the imports, so there's no list to keep. Only builds do this; the dev server has them all.
+
 ## Progress
 
 - [x] Sign-in: passkeys, emailed links, first-owner setup, stored rate limit

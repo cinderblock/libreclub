@@ -22,6 +22,12 @@ test('a stranger reads the home page, then finds a session to book', async ({ pa
   const photo = page.getByRole('img', { name: 'The hall', exact: true });
   await photo.scrollIntoViewIfNeeded();
   await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  // A photo made in several sizes: the browser picks a modern format, no bigger than it needs.
+  const wall = page.getByRole('img', { name: 'The wall' });
+  await wall.scrollIntoViewIfNeeded();
+  await expect.poll(() => wall.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  const file = await request.get(await wall.evaluate((img: HTMLImageElement) => img.currentSrc));
+  expect(file.headers()['content-type']).toBe('image/avif');
   for (const width of [360, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);

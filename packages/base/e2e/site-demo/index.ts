@@ -1,6 +1,7 @@
 /** A made-up club with every kind of section, for the browser tests. */
 import type { Demo } from '../../server/site';
 import hall from './hall.svg?no-inline';
+import wall from './wall.jpg?w=480;960&format=avif;webp;jpg&as=picture';
 
 export default {
   club: {
@@ -34,7 +35,15 @@ export default {
         title: 'Prices',
         prices: [{ name: 'Drop in', price: '$10', text: 'One climb.' }],
       },
-      { kind: 'photos', id: 'photos', title: 'Photos', photos: [{ src: hall, alt: 'The hall from the door' }] },
+      {
+        kind: 'photos',
+        id: 'photos',
+        title: 'Photos',
+        photos: [
+          { src: hall, alt: 'The hall from the door' },
+          { src: wall, alt: 'The wall' },
+        ],
+      },
       {
         kind: 'places',
         id: 'visit',

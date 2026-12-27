@@ -2,6 +2,8 @@ import path from 'node:path';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import { reactRouter } from '@react-router/dev/vite';
 import { defineConfig, type Plugin } from 'vite';
+import { imagetools } from 'vite-imagetools';
+import { mantineStyles } from './mantine-styles.ts';
 import { moduleFile, moduleNames } from './modules.ts';
 
 // Another demo's folder, which may be outside this repo. See demo/index.ts.
@@ -31,6 +33,8 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: { include: ['drizzle-orm', 'drizzle-orm/sqlite-core'] },
     plugins: [
       chosenModules(modules),
+      mantineStyles([path.join(import.meta.dirname, 'app'), ...modules.map(name => moduleFile(name, 'app'))]),
+      imagetools(),
       cloudflare({ persistState: process.env.STATE_DIR ? { path: process.env.STATE_DIR } : true }),
       reactRouter(),
     ],

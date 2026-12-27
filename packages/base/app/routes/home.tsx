@@ -6,6 +6,7 @@ import { upcoming } from '../../server/schedule';
 import type { Place, Section } from '../../server/site';
 import { sessionTime } from '../../server/time';
 import { ClubName } from '../club-name';
+import { Photo } from '../photo';
 import { useClub } from '../root';
 import { unbroken } from '../words';
 import type { Route } from './+types/home';
@@ -98,7 +99,11 @@ function SectionBody({ section, days }: { section: Exclude<Section, { kind: 'cov
       return (
         <div className={classes.photos}>
           {section.photos.map(photo => (
-            <img key={photo.src} src={photo.src} alt={photo.alt} loading="lazy" />
+            <Photo
+              key={typeof photo.src === 'string' ? photo.src : photo.src.img.src}
+              photo={photo}
+              sizes="(min-width: 48em) 33vw, 100vw"
+            />
           ))}
         </div>
       );
@@ -147,7 +152,8 @@ function PageSection({ section, days }: { section: Section; days: Days }) {
   if (section.kind === 'cover') {
     return (
       <section className={classes.cover}>
-        <img src={section.image.src} alt={section.image.alt} fetchPriority="high" />
+        {/* A phone crops the sides, so this is a little less sharp there than it could be, for a much smaller file. */}
+        <Photo photo={section.image} sizes="100vw" first />
         <div className={classes.inner}>
           <h1>{section.title}</h1>
           <p>{section.text}</p>
@@ -166,7 +172,7 @@ function PageSection({ section, days }: { section: Section; days: Days }) {
           <h2 id={`${section.id}-title`}>{section.title}</h2>
           <SectionBody section={section} days={days} />
         </div>
-        {image && <img src={image.src} alt={image.alt} loading="lazy" />}
+        {image && <Photo photo={image} sizes="(min-width: 48em) 33rem, 100vw" />}
       </div>
     </section>
   );
