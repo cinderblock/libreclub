@@ -31,6 +31,8 @@ test('a stranger reads the home page, then finds a session to book', async ({ pa
   for (const width of [360, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const cover = page.locator('section').first();
+    expect(await cover.locator('img').boundingBox()).toEqual(await cover.boundingBox());
     await page.screenshot({ path: path.join(import.meta.dirname, `.run/site/home-${width}.png`), fullPage: true });
   }
 

@@ -34,6 +34,11 @@
   color: var(--mantine-color-anchor);
 }
 
+/* So a photo is laid out the same with or without the element that offers several sizes. */
+.page picture {
+  display: contents;
+}
+
 .inner {
   max-width: 70rem;
   margin: 0 auto;
@@ -95,6 +100,7 @@
 
 .cover img {
   position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;

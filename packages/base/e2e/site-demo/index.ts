@@ -19,7 +19,7 @@ export default {
   website: {
     description: 'Small group climbing in Example City.',
     sections: [
-      { kind: 'cover', title: 'Climb with friends', text: 'Small groups.', image: { src: hall, alt: '' } },
+      { kind: 'cover', title: 'Climb with friends', text: 'Small groups.', image: { src: wall, alt: '' } },
       {
         kind: 'text',
         id: 'about',
