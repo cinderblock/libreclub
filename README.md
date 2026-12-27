@@ -4,7 +4,7 @@ An open-source, self-hosted app for clubs that run group sessions with limited s
 
 Each club runs its own copy, on its own Cloudflare account and domain, under its own name. There is no central server, and nobody else holds its data.
 
-**Status:** early. Sign-in, the schedule, booking, waitlists, and member management work. There's a [public demo](https://demo.libreclub.tomsawyerlabs.com/), but no club runs on it yet.
+**Status:** early. Sign-in, the schedule, booking, waitlists, member management, and workouts work. There's a [public demo](https://demo.libreclub.tomsawyerlabs.com/), but no club runs on it yet.
 
 ## What it does
 
@@ -17,6 +17,19 @@ Each club runs its own copy, on its own Cloudflare account and domain, under its
 - **Privacy:** members' names are hidden from other members unless they choose to share them.
 - **Your club's look and words:** an owner sets the name, logo, and color in the app, and can call sessions "classes" and hosts "coaches". Any color works, because text adjusts to stay readable.
 
+### For gyms
+
+The gym module is optional, and built on top of everything above.
+
+- **Daily workouts:** staff write each day in parts, as freely as they like, and choose what members log for each: weight, time, reps, rounds, distance, or nothing.
+- **Results that compare:** a max single and a top set of 5 are compared by estimated one-rep max. Running out of time ranks below finishing, and scaled below as written.
+- **Personal records:** a history for every lift, run, or repeated workout, in pounds or kilograms.
+- **Leaderboards:** each member chooses whether other members see their results. They start out private.
+
+## Set it up for your club
+
+Follow [the setup guide](docs/setup.md). It needs a domain and a Cloudflare account, and no code.
+
 ## Run it locally
 
 Needs [Bun](https://bun.sh) and Node 26 or later.
@@ -28,7 +41,7 @@ bun run --cwd packages/base db:migrate:local
 bun run dev
 ```
 
-Open http://localhost:5290 and sign in as `OWNER_EMAIL`. Emails aren't sent in development: the terminal shows the path of a file with each one. The server also listens on your network, but passkeys and notifications only work on `localhost` or over HTTPS.
+Open http://localhost:5290 and sign in as `OWNER_EMAIL`. Emails aren't sent in development: the terminal shows the path of a file with each one. Set `MODULES=gym` when you run both commands to include the gym module. The server also listens on your network, but passkeys and notifications only work on `localhost` or over HTTPS.
 
 ### Demo mode
 
@@ -44,11 +57,13 @@ The sample club is in `packages/base/demo`. Set `DEMO_DIR` to use another folder
 
 - `packages/base/server`: the database schema, club settings, booking, scheduling, sign-in, email, and stored pictures. No UI.
 - `packages/base/app`: the pages, with React Router and Mantine, rendered on the server.
-- `packages/base/workers/app.ts`: the Cloudflare Worker that serves the pages and extends the schedule daily.
+- `packages/base/workers/app.ts`: the Cloudflare Worker that serves the pages, extends the schedule daily, and sends reminders.
+- `packages/base/deploy.ts`: puts a club's own copy online, or updates it.
+- `packages/gym`: the gym module, with its own tables, pages, and tests.
 
 The project's homepage is a separate site, in its own repo.
 
-The base knows nothing about gyms. Workouts, scores, and personal records will be a separate module on top of it.
+The base knows nothing about gyms. A module is a package next to it that adds tables, pages, and menu links (`packages/base/server/module.ts`), and each site chooses its modules when it's built.
 
 ## License
 

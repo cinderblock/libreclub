@@ -27,10 +27,10 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - Email goes through the `EmailSender` interface, backed by Cloudflare Email Service. Push goes through `PushSender`, backed by the browsers' own push services with no company in between.
 - In the last hour before a session (owners can change how long), nobody is moved off the waitlist without asking. Everyone waiting is told, and the first to tap gets the spot.
 
-### Modules (not built yet; design with the gym module)
+### Modules
 
-- A module is a typed object that adds tables and migrations, routes, navigation, session and profile panels, notification types, privacy fields, and importers. Module tables may reference base tables, never the reverse.
-- Modules are chosen at build time. No third-party plugins, runtime loading, or stable public API until a second real module exists.
+- A module is a package next to the base: a typed object (`server/module.ts`), a list of routes, and its own migrations. It adds tables, pages, menu links, links on a session's page, and demo data. Module tables may reference base tables, never the reverse. Notification types and importers can be added to the type when a module needs them.
+- Modules are chosen at build time: `MODULES`, or `modules` in a demo's `deploy.json`. The build turns the import `#modules` into that list. Each module keeps its own list of applied migrations, so a club can add one at any time. No third-party plugins, runtime loading, or stable public API until a second real module exists.
 - Out of scope for the base: one-on-one appointments, and room or equipment rental.
 
 ## Club website
@@ -52,6 +52,17 @@ Passkeys belong to `passkeyDomain`, which can be the domain above the site's own
    - [ ] Let owners switch it on, and choose, reorder, and fill in sections. Until then only a demo can have one, from its folder.
 3. [ ] Extra pages from the same sections
 4. [ ] Schedule that other sites can embed
+
+## Gym module
+
+Cameron's request (2026-12-26): workouts, scores, and personal records, "open ended but still comparable" between things like a max deadlift and a top set. In `packages/gym`.
+
+- **An exercise is anything worth comparing over time:** a lift, a run, or a whole workout people repeat. What counts (weight, time, reps, rounds, distance) is fixed when it's added.
+- **A day has parts, written freely.** Each part logs to an exercise, is ranked for just that day, or logs nothing.
+- **Every result gets one number, where higher is better** (`server/scoring.ts`). Sets compare by estimated one-rep max (Epley). Reps past 12 don't raise it, because long sets say little about a max.
+- **Results are private until the member shares them.** Staff always see them, and the page says so.
+- **Once someone has logged a result, what counts can't change,** and the part or exercise can't be removed.
+- **Not built:** importing from other gym software, a live leaderboard, charts, percentages of a max, and copying a workout to another day.
 
 ## Weekly limits
 
@@ -76,7 +87,8 @@ Cameron's request (2026-12-26): members often get a number of sessions a week, a
 - [x] Homepage (in its own repo), reviewed by Gemini 4 Neon
 - [x] Deploy the homepage and the demo (2026-12-25)
 - [x] Hosts can't book their own session, instant booking updates, and list animation (`plans/booking-feedback.md`)
-- [ ] Setup and update guide for a club on its own Cloudflare account, tested on a clean account
+- [x] Setup and update guide (`docs/setup.md`) and a deploy command for clubs (`packages/base/deploy.ts`)
+- [ ] Follow the guide on a clean Cloudflare account. So far only `bun run deploy --dry-run` has run.
 - [x] Club settings: name, logo, color, and words
 - [ ] Club website (see above)
 - [ ] Show the logo in emails, which are plain text today
@@ -86,7 +98,8 @@ Cameron's request (2026-12-26): members often get a number of sessions a week, a
 - [ ] A cutoff for booking
 - [ ] Editing a series, one-off sessions, attendance check-in
 - [ ] Removing or pausing a member, plans tracked by staff, photo, emergency contact
-- [ ] Gym module: daily workout, scores, personal records, leaderboards, import from other gym software
+- [x] Gym module: daily workout, scores, personal records, leaderboards (see "Gym module")
+- [ ] Import from other gym software
 - [ ] Payments, behind a `PaymentProvider` interface
 - [ ] CI, once the repo is public
 
@@ -110,6 +123,9 @@ Everything it ranked "before the demo goes public" is done. Still open:
 - iPhones allow notifications only from an app on the Home Screen, and that app can't share a sign-in with Safari. An emailed link opens in Safari, so the installed app asks for a code instead.
 - Push keys are made on first use and stored in the database, so a club has nothing to set up.
 - Demo visitors share accounts, so the demo has no real push. Its button shows an example made on the phone itself.
+- On Windows, Vite takes a full path in `import()` for the name of a package ("Cannot find module 'C:/...'"), so `app/routes.ts` uses a `file://` URL.
+- Two dev servers sharing one Vite cache can hang each other, so each test server has its own (`CACHE_NAME`).
+- A library first needed by a page's browser code makes the dev server reload in the middle of a click. That was zod in the gym's pages, which only the server needs.
 - `cloudflare.config.ts` and the Worker can't import the same file: the dev server then fails with "Failed to load url /workers/crons.ts ... Does the file exist?". Both read `workers/crons.json` instead.
 - Headless Chromium always says `Notification.permission` is `denied`, even with permission granted, so the browser tests replace it.
 
@@ -126,10 +142,4 @@ Everything it ranked "before the demo goes public" is done. Still open:
 
 ## Before a club's first deploy
 
-These are the steps the setup guide has to cover.
-
-1. Email sending set up for the domain that `EMAIL_FROM` uses.
-2. `BETTER_AUTH_SECRET`, `OWNER_EMAIL`, `EMAIL_FROM`, `PUBLIC_ORIGIN`, and `CLUB` set on the Worker.
-3. D1 created in `wnam`, and migrations applied before the Worker goes live. The R2 bucket `libreclub-media` created too.
-4. The club's own domain attached, and `passkeyDomain` in `CLUB` set to the shortest domain the club owns. Changing it later makes everyone add a new passkey.
-5. The owner signs in and fills in Club settings.
+Moved to `docs/setup.md`.

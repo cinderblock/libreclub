@@ -11,6 +11,7 @@
     "dev": "react-router dev",
     "build": "react-router build",
     "build:demo-site": "react-router build --mode demo-site",
+    "deploy": "node deploy.ts",
     "deploy:demo-site": "node migrate.ts demo-site && cf deploy --prebuilt --force --no-provision",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "node migrate.ts development",

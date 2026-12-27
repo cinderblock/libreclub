@@ -9,4 +9,5 @@ build/
 test-results/
 packages/base/e2e/.run/
 *.tsbuildinfo
+packages/base/club.env
 .env*

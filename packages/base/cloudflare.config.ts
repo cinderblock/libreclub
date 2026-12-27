@@ -18,15 +18,15 @@ const crons = JSON.parse(readFileSync(path.resolve(import.meta.dirname, 'workers
 const deployments: Record<string, string> = { production: 'libreclub', 'demo-site': demo.worker };
 
 /**
- * A club's deploy finds or creates its database by name. The demo's already exists, and package.json's
- * `deploy:demo-site` migrates it by the same ID. Every other mode's ID only names a file on this machine.
+ * Both kinds of deploy migrate the database first, by the same ID. A club's comes from its club.env. Every other
+ * mode's ID only names a file on this machine.
  */
 const databases: Record<string, { name: string; id?: string }> = {
-  production: { name: 'libreclub' },
+  production: { name: 'libreclub', ...(process.env.DATABASE_ID ? { id: process.env.DATABASE_ID } : {}) },
   'demo-site': demo.database,
 };
 
-/** Each club sets these outside the repo. See .dev.vars.example. */
+/** Each club sets these outside the repo, in club.env. See docs/setup.md. */
 const clubSettings = {
   OWNER_EMAIL: bindings.secret(),
   EMAIL_FROM: bindings.secret(),
@@ -57,6 +57,10 @@ export default defineConfig(({ mode = '' }) => ({
     compatibilityDate: '2026-12-01',
     compatibilityFlags: ['nodejs_compat'],
     observability: { enabled: true },
+    // Set by deploy.ts. The first deploy adds the address to the club's domain.
+    ...(mode === 'production' && process.env.PUBLIC_ORIGIN
+      ? { domains: [new URL(process.env.PUBLIC_ORIGIN).hostname], workersDev: false, previewUrls: false }
+      : {}),
     // The demo answers only on its own hostname.
     ...(mode === 'demo-site' ? { workersDev: false, previewUrls: false } : {}),
     // The demo has nobody to remind.
