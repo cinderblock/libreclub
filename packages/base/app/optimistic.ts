@@ -30,6 +30,13 @@ export interface BookingAnswer {
 export const shouldRevalidate = ({ actionResult, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) =>
   (actionResult as BookingAnswer | undefined)?.unreachable ? false : defaultShouldRevalidate;
 
+/**
+ * For what surrounds every page. It doesn't depend on the page's address, and the schedule changes its own while
+ * scrolling, when a failed load here would replace the whole page with an error.
+ */
+export const shouldRevalidateAround = (args: ShouldRevalidateFunctionArgs) =>
+  !args.formMethod && args.currentUrl.pathname === args.nextUrl.pathname ? false : shouldRevalidate(args);
+
 export const isFull = ({ capacity, booked }: Spots) => booked >= capacity;
 
 /** Whether giving up this spot hands it to someone on the waitlist. */

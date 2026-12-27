@@ -33,7 +33,7 @@ import { brandColors, brandShades } from './brand';
 import { appIconUrl, imageUrl } from './club-name';
 import classes from './root.module.css';
 
-export { shouldRevalidate } from './optimistic';
+export { shouldRevalidateAround as shouldRevalidate } from './optimistic';
 
 export function loader({ context }: Route.LoaderArgs) {
   const { club, unofficial } = context.get(appContext);

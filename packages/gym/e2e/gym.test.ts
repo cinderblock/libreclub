@@ -135,7 +135,7 @@ test('staff write a workout, and members can’t', async ({ page }) => {
 
 test('a session links to its day’s workout', async ({ page }) => {
   await lookAround(page, 'a member');
-  await page.locator('main a[href^="/sessions/"]').first().click();
+  await page.locator('main a[href^="/sessions/"]:visible').first().click();
   await page.getByRole('link', { name: 'See the workout' }).click();
   await expect(page.getByRole('heading', { name: /workout$/i, level: 1 })).toBeVisible();
 });

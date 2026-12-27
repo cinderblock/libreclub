@@ -76,6 +76,18 @@ Cameron's request (2026-12-26): members often get a number of sessions a week, a
 - **Limits apply only to new bookings.** Lowering one never removes a booking.
 - **Not built:** a different cutoff for one weekly session, named plans, and carrying unused sessions over.
 
+## Schedule views
+
+Cameron's request (2026-12-26): the schedule should look like an endless weekly calendar, at least on desktop, with a couple of views and the choice saved in the browser.
+
+- **Two views, one page:** a calendar with seven days side by side, and a list. `schedule.module.css` turns one into the other, so there's nothing to load when switching. Below 72em it's always the list.
+- **The choice is a cookie** (`schedule-view`), so the server sends the right view at once.
+- **Weeks start where the member's own week does,** so each row is what their weekly limit counts.
+- **Scrolling adds weeks,** by changing `?weeks=` in the address. Going back returns to the same place. It stops at a year, or when no series goes on.
+- **Past the four weeks that can be booked,** sessions come from the series (`planned` in `server/schedule.ts`) and say when booking opens. They aren't in the database yet.
+- **Days gone by** show only in the calendar, and only for this week.
+- **Not built:** earlier weeks, and a view with a scale of hours.
+
 ## Load speed
 
 - **Photos:** import a website photo with `?w=480;800;1200&format=avif;webp;jpg&as=picture`, and the build makes every size and format. `app/photo.tsx` lets the browser choose.
@@ -131,6 +143,7 @@ Everything it ranked "before the demo goes public" is done. Still open:
 
 - iPhones allow notifications only from an app on the Home Screen, and that app can't share a sign-in with Safari. An emailed link opens in Safari, so the installed app asks for a code instead.
 - Push keys are made on first use and stored in the database, so a club has nothing to set up.
+- A page that loads more by itself must not reload the layouts around it: if one of those fails offline, React Router replaces the whole page with an error. They use `shouldRevalidateAround`.
 - Demo visitors share accounts, so the demo has no real push. Its button shows an example made on the phone itself.
 - On Windows, Vite takes a full path in `import()` for the name of a package ("Cannot find module 'C:/...'"), so `app/routes.ts` uses a `file://` URL.
 - Two dev servers sharing one Vite cache can hang each other, so each test server has its own (`CACHE_NAME`).

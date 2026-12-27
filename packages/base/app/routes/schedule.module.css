@@ -1,0 +1,122 @@
+/* One page for both views. A narrow screen always gets the list, whatever was chosen on it. */
+.days {
+  display: flex;
+  flex-direction: column;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+  margin-top: 1.25rem;
+}
+
+.card {
+  flex-direction: row;
+  gap: 1rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0.75rem;
+}
+
+.about {
+  min-width: 0;
+}
+
+.later {
+  background: transparent;
+  border-style: dashed;
+}
+
+.views,
+.short {
+  display: none;
+}
+
+/* The list starts with what's next. */
+.day[data-over],
+.card[data-ended] {
+  display: none;
+}
+
+@media (min-width: 72em) {
+  .views {
+    display: flex;
+  }
+
+  /* The only page that uses the whole width, with the menu lined up above it. */
+  body:has(main > .calendar) :global(.mantine-Container-root) {
+    max-width: 100rem;
+  }
+
+  .calendar .days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  .calendar .day {
+    display: flex;
+    gap: 0.5rem;
+    min-height: 6rem;
+    margin-top: 0;
+  }
+
+  .calendar .date {
+    padding: 0.15rem 0.5rem;
+    font-size: 1rem;
+    border-radius: var(--mantine-radius-sm);
+  }
+
+  .calendar .day[data-when='past'] .date {
+    color: var(--mantine-color-dimmed);
+  }
+
+  .calendar .day[data-when='today'] .date {
+    color: var(--mantine-primary-color-contrast);
+    background: var(--mantine-primary-color-filled);
+  }
+
+  .calendar .long,
+  .calendar .dot,
+  .calendar .nothing {
+    display: none;
+  }
+
+  .calendar .short {
+    display: inline;
+  }
+
+  .calendar .host {
+    display: block;
+  }
+
+  .calendar .card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    align-items: stretch;
+    padding: 0.5rem;
+  }
+
+  .calendar .card[data-ended] {
+    background: transparent;
+  }
+
+  .calendar .card :global(.mantine-Badge-root) {
+    padding-inline: 0.4rem;
+  }
+
+  /* The booking controls fill the narrow column. */
+  .calendar .card [data-spot] > * {
+    max-width: none;
+    text-align: left;
+  }
+
+  .calendar .card [data-spot] button {
+    width: 100%;
+    padding-inline: 0.25rem;
+  }
+}

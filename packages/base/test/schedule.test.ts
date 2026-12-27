@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { book } from '../server/booking';
-import { endSeries, extendSchedule, occurrences, upcoming } from '../server/schedule';
+import { endSeries, extendSchedule, occurrences, planned, upcoming } from '../server/schedule';
 import { addMembers, addSession, NOW } from './helpers';
 
 const zone = 'America/Los_Angeles';
@@ -66,6 +66,29 @@ describe('schedule', () => {
     // 5:00 AM at the club, so today's 6:00 AM still counts.
     expect(await extendSchedule(env.DB, zone, NOW)).toBe(29);
     expect(await extendSchedule(env.DB, zone, NOW)).toBe(0);
+  });
+
+  it('plans past the days that can be booked, without repeating any', async () => {
+    await addSeries([1, 2, 3, 4, 5, 6, 7]);
+    // Before the daily run, the last bookable day is only planned.
+    expect((await planned(env.DB, zone, '2026-07-01', NOW)).sessions.map(s => s.localDate)).toEqual([
+      '2026-06-29',
+      '2026-06-30',
+    ]);
+    await extendSchedule(env.DB, zone, NOW);
+    const { sessions, more } = await planned(env.DB, zone, '2026-07-01', NOW);
+    expect(sessions.map(s => s.localDate)).toEqual(['2026-06-30']);
+    expect(more).toBe(true);
+    expect((await planned(env.DB, zone, '2026-06-15', NOW)).sessions).toEqual([]);
+  });
+
+  it('has nothing more once every series has ended', async () => {
+    const id = await addSeries([1]);
+    await env.DB.prepare(`UPDATE session_template SET ends_on = '2026-07-07' WHERE id = ?`).bind(id).run();
+    expect((await planned(env.DB, zone, '2026-07-01', NOW)).more).toBe(true);
+    const { sessions, more } = await planned(env.DB, zone, '2026-07-08', NOW);
+    expect(sessions.map(s => s.localDate)).toEqual(['2026-06-29', '2026-07-06']);
+    expect(more).toBe(false);
   });
 
   it('ends a series, cancels what is left, and says who was booked', async () => {

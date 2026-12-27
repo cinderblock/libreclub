@@ -68,6 +68,57 @@ export async function extendSchedule(db: D1Database, timeZone: string, now: Date
   return result.meta.changes;
 }
 
+export interface Planned {
+  /** Of the series, because the session doesn't exist yet. */
+  templateId: number;
+  title: string;
+  host: string | null;
+  localDate: string;
+  startsAt: number;
+  endsAt: number;
+}
+
+/**
+ * What the series will add before `until`, past the sessions that exist and can be booked. `more` says whether
+ * anything comes after that.
+ */
+export async function planned(db: D1Database, timeZone: string, until: string, now: Date) {
+  const horizon = Temporal.PlainDate.from(clubToday(timeZone, now)).add({ days: DAYS_AHEAD }).toString();
+  const [series, made] = await db.batch([
+    db
+      .prepare(
+        `SELECT t.id, t.title, u.name AS host, t.weekdays, t.start_time AS startTime,
+           t.duration_minutes AS durationMinutes, t.starts_on AS startsOn, t.ends_on AS endsOn
+         FROM session_template t LEFT JOIN auth_user u ON u.id = t.host_id
+         WHERE t.ends_on IS NULL OR t.ends_on >= ?`,
+      )
+      .bind(horizon),
+    // The last bookable day has none until the daily run adds them.
+    db
+      .prepare(`SELECT template_id AS templateId, local_date AS localDate FROM session WHERE local_date >= ?`)
+      .bind(horizon),
+  ]);
+  const existing = made!.results as { templateId: number | null; localDate: string }[];
+  const exists = new Set(existing.map(({ templateId, localDate }) => `${templateId} ${localDate}`));
+  const rows = series!.results as (Omit<Series, 'weekdays'> & Pick<Planned, 'title' | 'host'> & { weekdays: string })[];
+  const last = Temporal.PlainDate.from(until).subtract({ days: 1 }).toString();
+  const sessions = rows
+    .flatMap(({ title, host, weekdays, ...row }): Planned[] =>
+      occurrences({ ...row, weekdays: JSON.parse(weekdays) as number[] }, timeZone, horizon, last).map(times => ({
+        templateId: row.id,
+        title,
+        host,
+        ...times,
+      })),
+    )
+    .filter(({ templateId, localDate }) => !exists.has(`${templateId} ${localDate}`))
+    .sort((a, b) => a.startsAt - b.startsAt || a.title.localeCompare(b.title));
+  const more =
+    rows.some(({ endsOn }) => endsOn === null || endsOn >= until) ||
+    existing.some(({ localDate }) => localDate >= until);
+  return { sessions, more };
+}
+
 export interface Upcoming {
   id: number;
   title: string;

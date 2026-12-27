@@ -10,7 +10,7 @@ import { refreshDevice } from '../device';
 import { useClub } from '../root';
 import type { Route } from './+types/members-only';
 
-export { shouldRevalidate } from '../optimistic';
+export { shouldRevalidateAround as shouldRevalidate } from '../optimistic';
 
 export const middleware: Route.MiddlewareFunction[] = [
   async ({ context, request, url }, next) => {

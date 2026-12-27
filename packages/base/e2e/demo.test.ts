@@ -70,6 +70,64 @@ test('a visitor looks around as a member, then as the owner', async ({ page }) =
   expect((await page.request.post('/manage/club', { form: { intent: 'remove-logo' } })).status()).toBe(403);
 });
 
+test('on a wide screen the schedule is a calendar that keeps going, and the browser remembers a switch to a list', async ({
+  browser,
+  baseURL,
+}) => {
+  // Not the phone that the other tests use.
+  const desktop = { isMobile: false, hasTouch: false, deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } };
+  const context = await browser.newContext({ baseURL, ...desktop });
+  const page = await context.newPage();
+  await lookAround(page, 'a member');
+  await page.waitForLoadState('networkidle');
+  const days = page.locator('section[data-when]');
+  // Seven days side by side, starting where the member's week does.
+  const tops = await days.evaluateAll(all => all.slice(0, 8).map(day => day.getBoundingClientRect().top));
+  expect(new Set(tops.slice(0, 7)).size).toBe(1);
+  expect(tops[7]).toBeGreaterThan(tops[0]!);
+  await expect(page.locator('[aria-current=date]')).toHaveCount(1);
+  await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/demo-calendar-top.png') });
+
+  // It goes past what can be booked.
+  await expect(async () => {
+    await page.mouse.wheel(0, 3000);
+    await expect(page.getByText(/^Book from\s/).first()).toBeVisible({ timeout: 500 });
+    expect(await days.count()).toBeGreaterThan(8 * 7);
+  }).toPass();
+  await page.waitForLoadState('networkidle');
+  await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/demo-calendar-later.png') });
+
+  // Without a connection, what's already there stays.
+  await page.route(
+    url => url.pathname.endsWith('.data'),
+    route => route.abort(),
+  );
+  await expect(async () => {
+    await page.mouse.wheel(0, 6000);
+    await expect(page.getByText('Couldn’t connect, so this may be out of date.')).toBeVisible({ timeout: 500 });
+  }).toPass();
+  expect(await days.count()).toBeGreaterThan(8 * 7);
+  await page.unrouteAll();
+  const before = await days.count();
+  await page.getByRole('link', { name: 'Try again' }).click();
+  await expect.poll(() => days.count()).toBeGreaterThan(before);
+
+  await page.goto('/schedule');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('radiogroup', { name: 'View' }).getByText('List').click();
+  const wide = () => page.locator('main').evaluate(main => main.getBoundingClientRect().width);
+  await expect.poll(wide).toBeLessThan(800);
+  await page.reload();
+  expect(await wide()).toBeLessThan(800);
+  await shot(page, 'demo-list-wide');
+  await page.setViewportSize({ width: 1152, height: 800 });
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('radiogroup', { name: 'View' }).getByText('Calendar').click();
+  await expect.poll(wide).toBeGreaterThan(900);
+  await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/demo-calendar-narrow.png') });
+  await context.close();
+});
+
 async function lookAround(page: Page, as: string) {
   await page.goto('/sign-in');
   await page.getByRole('button', { name: `Look around as ${as}` }).click();

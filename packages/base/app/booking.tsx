@@ -139,7 +139,7 @@ export function BookButton({ booking, usedUp = false }: { booking: Booking; used
         <fetcher.Form method="post" action="/schedule" onSubmit={onSubmit}>
           <input type="hidden" name="session" value={session.id} />
           <input type="hidden" name="sure" value="yes" />
-          <Stack gap="xs" w={150}>
+          <Stack gap="xs" maw={150}>
             <Text size="sm" role="alert">
               {answer.ask.counts && `It’s too late to get this ${words.session.one} back, so it still counts. `}
               {answer.ask.waiting && 'Someone is waiting, so your spot goes to them.'}
@@ -153,7 +153,7 @@ export function BookButton({ booking, usedUp = false }: { booking: Booking; used
           </Stack>
         </fetcher.Form>
       ) : usedUp && !shown.mine && !shown.hosting ? (
-        <Text size="sm" c="dimmed" ta="right" maw={90}>
+        <Text size="sm" c="dimmed" className={styles.none}>
           None left that week
         </Text>
       ) : (

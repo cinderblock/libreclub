@@ -2,6 +2,11 @@
   transition: opacity 150ms;
 }
 
+.none {
+  max-width: 90px;
+  text-align: right;
+}
+
 .tick {
   display: block;
   fill: none;

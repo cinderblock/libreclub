@@ -133,6 +133,20 @@ export function WeekCounter({ week, follows, sticky }: { week: ShownWeek; follow
   );
 }
 
+/** The same line between weeks, when there's nothing to count in them. */
+export function WeekHeading({ title, range }: { title: string; range: string }) {
+  return (
+    <div className={`${styles.week} ${styles.sticky}`}>
+      <Text component="h2" fw={700} lh={1.3}>
+        {title}{' '}
+        <Text span size="sm" fw={400} c="dimmed" className={styles.day}>
+          {range}
+        </Text>
+      </Text>
+    </div>
+  );
+}
+
 /** The club's rule, once per page. */
 export function CancelRule({ hours }: { hours: number }) {
   const { words } = useClub();
@@ -158,7 +172,7 @@ export function CancelBy({ session }: { session: Weekly }) {
         ? mine === 'booked'
           ? 'Cancelling now still counts'
           : 'Counts even if you cancel'
-        : cancelBy && `Cancel by ${unbroken(cancelBy)}`;
+        : cancelBy && `Cancel by ${cancelBy.split(', ').map(unbroken).join(', ')}`;
   if (!text) return null;
   return (
     <Text size="sm" c={late || counted ? undefined : 'dimmed'}>

@@ -54,7 +54,7 @@ let ben: Page;
 
 test('the owner signs in and sets up the club', async ({ browser }) => {
   owner = await signIn(browser, 'owner@example.com');
-  await expect(owner.getByText('No sessions these seven days.')).toBeVisible();
+  await expect(owner.getByText('No sessions on the schedule yet.')).toBeVisible();
   await manage(owner, 'Club settings');
   await owner.waitForLoadState('networkidle');
   await owner.getByLabel('Name').fill('Example Gym');
@@ -108,7 +108,7 @@ test('the owner signs in and sets up the club', async ({ browser }) => {
 });
 
 test('the owner adds a weekly class, and adds members', async () => {
-  await expect(owner.getByText('No classes these seven days.')).toBeVisible();
+  await expect(owner.getByText('No classes on the schedule yet.')).toBeVisible();
 
   await manage(owner, 'Weekly classes');
   await owner.getByLabel('Name').fill('Noon Strength');
@@ -375,11 +375,12 @@ test('cancelling late asks first, and still counts toward the week', async () =>
   await ana.goto('/schedule');
   await ana.waitForLoadState('networkidle');
   await expect(ana.getByText('Counts even if you cancel').first()).toBeVisible();
-  await ana
-    .getByRole('button', { name: /^Book:/ })
-    .last()
-    .click();
-  const week = ana.locator('[data-week]').last();
+  // The last one that's past the cutoff, in whichever week that is.
+  const late = ana.locator('.mantine-Card-root', { hasText: 'Counts even if you cancel' }).last();
+  const id = await late.locator('[data-spot]').getAttribute('data-spot');
+  const card = ana.locator('.mantine-Card-root', { has: ana.locator(`[data-spot="${id}"]`) });
+  const week = ana.locator('div:has(> [data-week])', { has: card }).locator('[data-week]');
+  await card.getByRole('button', { name: /^Book:/ }).click();
   await expect(week).toHaveAttribute('data-left', '1');
   await expect(ana.getByText('Cancelling now still counts').last()).toBeVisible();
   await ana.waitForTimeout(700); // A tap right after another is ignored.
