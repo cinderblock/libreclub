@@ -66,6 +66,37 @@ test('the home page still works when the schedule doesn’t load', async ({ page
   await expect(page.getByRole('link', { name: 'See the full schedule' })).toBeVisible();
 });
 
+test('a day that never has anything is a narrow strip, until someone widens it', async ({ browser, baseURL }) => {
+  const desktop = { isMobile: false, hasTouch: false, deviceScaleFactor: 1, viewport: { width: 1152, height: 900 } };
+  const context = await browser.newContext({ baseURL, ...desktop });
+  const page = await context.newPage();
+  await page.goto('/sign-in');
+  await page.getByRole('button', { name: 'Look around as a member' }).click();
+  await expect(page.getByRole('heading', { name: 'Schedule' })).toBeVisible();
+  await page.goto('/schedule?weeks=8');
+  await page.waitForLoadState('networkidle');
+  const widths = () =>
+    page
+      .locator('[data-row]')
+      .nth(1)
+      .locator('section[data-when]')
+      .evaluateAll(days => days.map(day => Math.round(day.getBoundingClientRect().width)));
+  const same = async () => {
+    const all = await widths();
+    return Math.max(...all) - Math.min(...all) <= 1;
+  };
+  expect((await widths())[6]).toBe(56);
+  await page.screenshot({ path: path.join(import.meta.dirname, '.run/site/closed-day.png') });
+  await page.getByRole('button', { name: 'Widen Sunday' }).click();
+  await expect.poll(same).toBe(true);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  expect(await same()).toBe(true);
+  await page.getByRole('button', { name: 'Shrink Sunday' }).click();
+  await expect.poll(async () => (await widths())[6]).toBe(56);
+  await context.close();
+});
+
 test('without a connection, the deployed site says so', async ({ page, context }) => {
   await page.goto('/sign-in');
   await page.evaluate(async () => {

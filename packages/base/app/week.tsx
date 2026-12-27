@@ -183,7 +183,7 @@ export function WeekBar({ week, column, days, continued, startsHere, endsHere, c
     >
       {!startsHere && <span aria-hidden>←</span>}
       <Dots ref={dots} left={left} limit={limit} most={MOST_BAR_DOTS} />
-      <Text size="sm" truncate aria-live={continued ? undefined : 'polite'} aria-atomic>
+      <Text size="sm" truncate className={styles.tally} aria-live={continued ? undefined : 'polite'} aria-atomic>
         <VisuallyHidden component="span">
           {firstDay} – {lastDay}:{' '}
         </VisuallyHidden>
@@ -193,8 +193,8 @@ export function WeekBar({ week, column, days, continued, startsHere, endsHere, c
         <span className={styles.unit}>
           {' '}
           of {limit} {words.session.many}
-        </span>{' '}
-        left
+        </span>
+        <span className={styles.word}> left</span>
       </Text>
       <Text size="sm" c="dimmed" truncate className={styles.range} aria-hidden>
         {firstDay} – {lastDay}

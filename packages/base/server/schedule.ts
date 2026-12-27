@@ -119,6 +119,23 @@ export async function planned(db: D1Database, timeZone: string, until: string, n
   return { sessions, more };
 }
 
+/**
+ * The weekdays (Monday = 1) that nothing is ever on, from these dates on: `from` for sessions, `today` for series.
+ * None for a club without a schedule, because it isn't closed, only new.
+ */
+export async function closedWeekdays(db: D1Database, from: string, today: string): Promise<number[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT d.value AS weekday FROM session_template t, json_each(t.weekdays) d
+       WHERE t.ends_on IS NULL OR t.ends_on >= ?2
+       UNION SELECT (strftime('%w', local_date) + 6) % 7 + 1 FROM session WHERE local_date >= ?1`,
+    )
+    .bind(from, today)
+    .all<{ weekday: number }>();
+  const open = new Set(results.map(({ weekday }) => weekday));
+  return open.size === 0 ? [] : [1, 2, 3, 4, 5, 6, 7].filter(weekday => !open.has(weekday));
+}
+
 export interface Upcoming {
   id: number;
   title: string;

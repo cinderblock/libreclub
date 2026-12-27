@@ -5,7 +5,7 @@ import { cancelTerms, weekOf, weeksBetween, type CancelTerms } from '../../serve
 import { beforeCancelling, book, cancelBooking, promotes, reachedMinimum, type BookResult } from '../../server/booking';
 import { appContext, type App } from '../../server/context';
 import { tellMinimum, tellMoved } from '../../server/notify';
-import { clubToday, DAYS_AHEAD, planned } from '../../server/schedule';
+import { closedWeekdays, clubToday, DAYS_AHEAD, planned } from '../../server/schedule';
 import { sessionTime, zoneName } from '../../server/time';
 import { isStaff, viewerContext } from '../../server/viewer';
 import { BookButton, Standing, useBooking } from '../booking';
@@ -74,6 +74,12 @@ type View = (typeof views)[number];
 
 /** Kept by the browser, and sent along so that the page arrives in the right view. */
 const VIEW_COOKIE = 'schedule-view';
+/** `wide` for whoever wants the days without anything as wide as the others. */
+const CLOSED_COOKIE = 'schedule-closed-days';
+
+const remember = (name: string, value: string) => {
+  document.cookie = `${name}=${value}; path=/; max-age=31536000; samesite=lax`;
+};
 
 /** How many weeks to start with, and to add each time the end comes near. */
 const STEP = 2;
@@ -84,6 +90,8 @@ const formatter = (options: Intl.DateTimeFormatOptions) =>
 const monthDay = formatter({ month: 'short', day: 'numeric' });
 const longDay = formatter({ weekday: 'long', month: 'long', day: 'numeric' });
 const weekday = formatter({ weekday: 'short' });
+const weekdayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const listed = new Intl.ListFormat('en-US');
 
 const dayBefore = (date: string) => new Date(Date.parse(date) - 86_400_000).toISOString().slice(0, 10);
 
@@ -182,6 +190,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     weeks,
     more: more && count < MOST_WEEKS,
     view,
+    closed: await closedWeekdays(d1, first.toString(), today),
+    wide: cookies.includes(`${CLOSED_COOKIE}=wide`),
     staff: isStaff(viewer),
     zone: zoneName(club.timeZone),
     allowance: allowance
@@ -365,9 +375,11 @@ interface DayProps {
   /** When anything starts that week, in order. Each has its own row in the calendar. */
   times: number[];
   shown: ShownWeek | undefined;
+  /** Only a strip in the calendar, because nothing is ever on that weekday. */
+  narrow: boolean;
 }
 
-function DaySection({ day, column, times, shown }: DayProps) {
+function DaySection({ day, column, times, shown, narrow }: DayProps) {
   return (
     <section
       className={styles.day}
@@ -376,10 +388,14 @@ function DaySection({ day, column, times, shown }: DayProps) {
       data-over={isOver(day) || undefined}
       data-counts-in={shown?.first}
       data-first={column === 1 || undefined}
+      data-narrow={narrow || undefined}
     >
       <Title order={3} size="h4" className={styles.date} aria-current={day.when === 'today' ? 'date' : undefined}>
         <span className={styles.long}>{day.long}</span>
-        <span className={styles.short}>{day.when === 'today' ? `Today · ${day.short}` : day.short}</span>
+        <span className={styles.short}>
+          {day.when === 'today' && <span className={styles.today}>Today · </span>}
+          {day.short}
+        </span>
       </Title>
       {times.map((minutes, i) => {
         const sessions = day.sessions.filter(session => session.minutes === minutes);
@@ -419,9 +435,12 @@ function NothingLeft({ days }: { days: Day[] }) {
 }
 
 export default function Schedule({ loaderData }: Route.ComponentProps) {
-  const { weeks, more, staff, zone, allowance, cancelHours, weeksAhead, failed = false }: Loaded = loaderData;
+  const { weeks, more, closed, staff, zone, allowance, cancelHours, weeksAhead, failed = false }: Loaded = loaderData;
   const { words } = useClub();
   const [view, setView] = useState<View>(loaderData.view);
+  const [wide, setWide] = useState(loaderData.wide);
+  const isNarrow = (column: number) => !wide && closed.includes(column);
+  const columns = [1, 2, 3, 4, 5, 6, 7].map(day => (isNarrow(day) ? '3.5rem' : 'minmax(0, 1fr)')).join(' ');
   const limits = useWeeks(
     allowance,
     weeks.flatMap(week => week.days.flatMap(day => day.sessions)),
@@ -434,7 +453,7 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
 
   function choose(next: View) {
     setView(next);
-    document.cookie = `${VIEW_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+    remember(VIEW_COOKIE, next);
   }
 
   return (
@@ -452,17 +471,30 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
             </Anchor>
           </Text>
         </div>
-        <SegmentedControl
-          className={styles.views}
-          aria-label="View"
-          value={view}
-          onChange={value => choose(value as View)}
-          data={[
-            { value: 'calendar', label: 'Calendar' },
-            { value: 'compact', label: 'Compact' },
-            { value: 'list', label: 'List' },
-          ]}
-        />
+        <Group className={styles.views} gap="sm">
+          {closed.length > 0 && view !== 'list' && (
+            <Button
+              variant="subtle"
+              size="compact-sm"
+              onClick={() => {
+                setWide(!wide);
+                remember(CLOSED_COOKIE, wide ? 'narrow' : 'wide');
+              }}
+            >
+              {wide ? 'Shrink' : 'Widen'} {listed.format(closed.map(day => weekdayNames[day - 1]!))}
+            </Button>
+          )}
+          <SegmentedControl
+            aria-label="View"
+            value={view}
+            onChange={value => choose(value as View)}
+            data={[
+              { value: 'calendar', label: 'Calendar' },
+              { value: 'compact', label: 'Compact' },
+              { value: 'list', label: 'List' },
+            ]}
+          />
+        </Group>
       </Group>
       {allowance.length > 0 && <CancelRule hours={cancelHours} />}
       {empty ? (
@@ -495,7 +527,10 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                   range={range}
                 />
                 {limits.length === 0 && <NothingLeft days={days} />}
-                <div className={styles.days} style={{ '--slots': Math.max(1, times.length) } as CSSProperties}>
+                <div
+                  className={styles.days}
+                  style={{ '--slots': Math.max(1, times.length), '--columns': columns } as CSSProperties}
+                >
                   {days.map((day, column) => {
                     const shown = limitFor(day.date);
                     const starts = shown && (column === 0 || shown.first === day.date);
@@ -543,7 +578,13 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                             weeksAhead={weeksAhead}
                           />
                         )}
-                        <DaySection day={day} column={column + 1} times={times} shown={shown} />
+                        <DaySection
+                          day={day}
+                          column={column + 1}
+                          times={times}
+                          shown={shown}
+                          narrow={isNarrow(column + 1)}
+                        />
                       </Fragment>
                     );
                   })}

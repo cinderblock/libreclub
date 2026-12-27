@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { book } from '../server/booking';
-import { endSeries, extendSchedule, occurrences, planned, upcoming } from '../server/schedule';
+import { closedWeekdays, endSeries, extendSchedule, occurrences, planned, upcoming } from '../server/schedule';
 import { addMembers, addSession, NOW } from './helpers';
 
 const zone = 'America/Los_Angeles';
@@ -80,6 +80,22 @@ describe('schedule', () => {
     expect(sessions.map(s => s.localDate)).toEqual(['2026-06-30']);
     expect(more).toBe(true);
     expect((await planned(env.DB, zone, '2026-06-15', NOW)).sessions).toEqual([]);
+  });
+
+  it('knows which weekdays never have anything', async () => {
+    const closed = () => closedWeekdays(env.DB, '2026-06-01', '2026-06-01');
+    expect(await closed()).toEqual([]);
+    await addSeries([1, 2, 3, 4, 5]);
+    expect(await closed()).toEqual([6, 7]);
+    // A Sunday, even without a series.
+    await env.DB.prepare(
+      `INSERT INTO session (title, capacity, local_date, starts_at, ends_at) VALUES ('Once', 5, '2026-06-07', 1, 2)`,
+    ).run();
+    expect(await closed()).toEqual([6]);
+    const saturdays = await addSeries([6]);
+    expect(await closed()).toEqual([]);
+    await env.DB.prepare(`UPDATE session_template SET ends_on = '2026-05-31' WHERE id = ?`).bind(saturdays).run();
+    expect(await closed()).toEqual([6]);
   });
 
   it('has nothing more once every series has ended', async () => {

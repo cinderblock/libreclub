@@ -92,7 +92,7 @@
   .calendar .days {
     display: grid;
     grid-template-rows: var(--bars) auto;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: var(--columns);
     column-gap: 0.5rem;
   }
 
@@ -169,6 +169,19 @@
     grid-row: 1 / -1;
     grid-column: 1;
     align-self: start;
+  }
+
+  /* A weekday that never has anything. */
+  .calendar .day[data-narrow] .date {
+    padding-inline: 0;
+    font-size: var(--mantine-font-size-sm);
+    line-height: 1.4rem;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .calendar .day[data-narrow] .today {
+    display: none;
   }
 
   .calendar .day[data-when='past'] .date {

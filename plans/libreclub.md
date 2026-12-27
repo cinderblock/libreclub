@@ -95,6 +95,7 @@ Cameron's request (2026-12-26): the schedule should look like an endless weekly 
 - **The choice is a cookie** (`schedule-view`), so the server sends the right view at once.
 - **Every row starts on Monday,** and a member's own week is a bar over the days it covers, with how many they have left (Cameron, 2026-12-26). It goes on in the next row, like a long event in a calendar. The list is still divided by the member's own weeks. Rows used to start where the member's week did, so the demo's calendar started on a different day every night.
 - **Where the bars stop, a dashed one says why** (Cameron, 2026-12-27). The only reason so far is that booking isn't open yet. Paid-through dates would be another, but the app doesn't have them.
+- **A weekday that never has anything is a narrow strip** (Cameron, 2026-12-27). `closedWeekdays` finds it from the series and the sessions, so there's no setting to keep. A button widens it, and the browser remembers. The strip stays so that the dates still run on.
 - **Scrolling adds weeks,** by changing `?weeks=` in the address. Going back returns to the same place. It stops at a year, or when no series goes on.
 - **Past the four weeks that can be booked,** sessions come from the series (`planned` in `server/schedule.ts`) and say when booking opens. They aren't in the database yet.
 - **Days gone by** show only in the calendar, and only for this week.

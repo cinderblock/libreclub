@@ -84,6 +84,15 @@ html:has(.sticky) {
   }
 }
 
+/* Over a day that never has anything, where only the number fits. */
+@container (max-width: 5rem) {
+  .bar > :not(.tally),
+  .stop > *,
+  .word {
+    display: none;
+  }
+}
+
 @container (max-width: 22rem) {
   .why {
     display: none;

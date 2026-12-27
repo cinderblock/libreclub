@@ -11,9 +11,10 @@ export default {
   },
   logo: hall,
   icon: hall,
+  // Closed on Sundays.
   series: [
-    { title: 'Morning Wall', weekdays: [1, 2, 3, 4, 5, 6, 7], startTime: '07:00', durationMinutes: 60, capacity: 6 },
-    { title: 'Evening Wall', weekdays: [1, 2, 3, 4, 5, 6, 7], startTime: '19:00', durationMinutes: 60, capacity: 8 },
+    { title: 'Morning Wall', weekdays: [1, 2, 3, 4, 5, 6], startTime: '07:00', durationMinutes: 60, capacity: 6 },
+    { title: 'Evening Wall', weekdays: [1, 2, 3, 4, 5, 6], startTime: '19:00', durationMinutes: 60, capacity: 8 },
   ],
   unofficial: { club: 'Example Climbing', url: 'https://club.example/' },
   website: {
