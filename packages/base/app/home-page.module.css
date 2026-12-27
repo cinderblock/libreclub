@@ -102,6 +102,12 @@
   background: #000;
 }
 
+/* Without a photo, the club's color fades to black. */
+.plain {
+  min-height: min(60svh, 32rem);
+  background: var(--mantine-color-brand-filled);
+}
+
 .cover img {
   position: absolute;
   inset: 0;

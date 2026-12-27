@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import type { ClubSettings } from './config';
+import type { Website } from './site';
 import type { NoticeKind } from './notices';
 
 const now = sql`(unixepoch() * 1000)`;
@@ -134,6 +135,26 @@ export const clubSettings = sqliteTable(
     cancelHours: integer('cancel_hours').notNull().default(24),
   },
   t => [check('club_settings_single', sql`${t.id} = 1`)],
+);
+
+/** The public home page an owner writes. A single row, missing until the first save. */
+export const website = sqliteTable(
+  'website',
+  {
+    id: integer().primaryKey(),
+    draft: text({ mode: 'json' }).$type<Website>().notNull(),
+    /** Goes up with each save, so two owners can't overwrite each other. */
+    version: integer().notNull().default(1),
+    /** What visitors see. Null while the website is off, and `/` goes to the schedule. */
+    published: text({ mode: 'json' }).$type<Website>(),
+    /** The finished page, made on the first visit after a change. */
+    page: text(),
+    /** The version of the code that made it. */
+    pageBuild: text('page_build'),
+    /** Goes up with each change to how the page looks, so an old page is never saved over a new one. */
+    pageVersion: integer('page_version').notNull().default(1),
+  },
+  t => [check('website_single', sql`${t.id} = 1`)],
 );
 
 /** A weekly series. Real sessions are created from it a few weeks ahead. */

@@ -11,9 +11,9 @@ export interface Picture {
   alt: string;
 }
 
-/** The parts a club's public home page is made of, in any order. */
+/** The parts a club's public home page is made of. The cover comes first, and the rest in any order. */
 export type Section =
-  | { kind: 'cover'; title: string; text: string; image: Picture }
+  | { kind: 'cover'; title: string; text: string; image?: Picture }
   | { kind: 'text'; id: string; title: string; paragraphs: string[]; image?: Picture }
   | { kind: 'cards'; id: string; title: string; cards: { title: string; text: string }[] }
   | { kind: 'photos'; id: string; title: string; photos: Picture[] }
@@ -48,7 +48,7 @@ export interface Demo {
     capacity: number;
     minimum?: number;
   }[];
-  /** Without one, `/` goes to the schedule. */
+  /** Without one, `/` goes to the schedule. A club's is written in the app: see `server/website.ts`. */
   website?: Website;
   /** Marks a demo as not the club's own site: every page says so, and search engines are kept out. */
   unofficial?: { club: string; url: string };

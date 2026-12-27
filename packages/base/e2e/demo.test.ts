@@ -333,6 +333,28 @@ test('the demo offers no emailed links or passkeys', async ({ request, baseURL }
 });
 
 // Last, because it uses up the limit for the tests above too.
+test('a visitor tries the website editor, but can’t publish', async ({ browser, baseURL }) => {
+  const desktop = { isMobile: false, hasTouch: false, deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } };
+  const page = await (await browser.newContext({ baseURL, ...desktop })).newPage();
+  await lookAround(page, 'the owner');
+  await page.goto('/manage/website');
+  const preview = page.frameLocator('iframe[title="Website preview"]');
+  await expect(preview.getByRole('heading', { level: 1 })).toHaveText('Welcome to LibreClub Demo');
+  await page.getByRole('button', { name: /^Welcome to/ }).click();
+  await page.getByRole('textbox', { name: 'Heading' }).fill('Lift with friends');
+  await expect(preview.getByRole('heading', { level: 1 })).toHaveText('Lift with friends');
+  await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/website-phone.png') });
+  await page.getByRole('radiogroup', { name: 'Preview size' }).getByText('Computer').click();
+  await expect.poll(() => preview.locator('html').evaluate(html => html.clientWidth)).toBe(1280);
+  await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/website-computer.png') });
+  // Opening a section shows it in the preview.
+  await page.getByRole('button', { name: /^Prices/ }).click();
+  await expect(preview.getByRole('heading', { name: 'Prices' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
+  const refused = await page.request.post('/manage/website', { data: { intent: 'offline' } });
+  expect(refused.status()).toBe(403);
+});
+
 test('one visitor cannot flood the demo with changes', async ({ request }) => {
   // More than two minutes' worth, in case a new minute starts partway through.
   const responses = await Promise.all(Array.from({ length: 65 }, () => request.post('/api/auth/sign-in/magic-link')));

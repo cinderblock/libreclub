@@ -3,7 +3,7 @@ import modules from '#modules';
 import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { appContext } from '../../server/context';
-import { identify, isStaff, viewerContext } from '../../server/viewer';
+import { isStaff, signedIn, viewerContext } from '../../server/viewer';
 import { ClubName } from '../club-name';
 import { DemoBanner } from '../demo';
 import { refreshDevice } from '../device';
@@ -12,14 +12,7 @@ import type { Route } from './+types/members-only';
 
 export { shouldRevalidateAround as shouldRevalidate } from '../optimistic';
 
-export const middleware: Route.MiddlewareFunction[] = [
-  async ({ context, request, url }, next) => {
-    const cookies = await identify(context, request, url);
-    const response = await next();
-    for (const cookie of cookies) response.headers.append('set-cookie', cookie);
-    return response;
-  },
-];
+export const middleware: Route.MiddlewareFunction[] = [signedIn];
 
 export async function loader({ context }: Route.LoaderArgs) {
   const { d1, website } = context.get(appContext);
@@ -113,6 +106,7 @@ export default function MembersOnly({ loaderData }: Route.ComponentProps) {
               ))}
               <NavItem to="/manage/members">Members</NavItem>
               <NavItem to="/manage/reports">{`Reports${reports}`}</NavItem>
+              {loaderData.owner && <NavItem to="/manage/website">Website</NavItem>}
               {loaderData.owner && <NavItem to="/manage/club">Club settings</NavItem>}
             </Group>
           )}

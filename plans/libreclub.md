@@ -49,9 +49,20 @@ Passkeys belong to `passkeyDomain`, which can be the domain above the site's own
 1. [x] Club settings page, picture storage, passkey domain
 2. [ ] Website switch, public home page, and sections
    - [x] The home page and its sections (`app/routes/home.tsx`, types in `server/site.ts`), shown when a site has a `website`. The schedule moved to `/schedule`.
-   - [ ] Let owners switch it on, and choose, reorder, and fill in sections. Until then only a demo can have one, from its folder.
+   - [x] The editor, `/manage/website`: owners fill in, add, remove, and reorder sections, watch the real page as a preview, and publish it or turn it off. See "Website editor".
+   - [ ] Photo uploads: the cover, beside text, and the photo gallery. Shrink them in the browser, and store several sizes through `ImageStore`.
 3. [ ] Extra pages from the same sections
 4. [ ] Schedule that other sites can embed
+
+### Website editor
+
+- **A draft and a published copy** live in the one-row `website` table. Two owners can't overwrite each other: a save says which version it started from.
+- **A draft can have blanks. A published page can't.** The starting page only says what's certainly true, and the preview fills blanks with examples that never get published.
+- **The cover always comes first,** because it holds the page's main heading.
+- **The preview is the real page** in a frame, at a phone's or a computer's width. The editor sends it each change, and nothing is saved.
+- **Each finished page is saved in the database** on the first visit after a change (`serveHome` in `server/website.ts`), so later visits skip starting most of the app. Publishing, changing the club's settings, and deploying new code each have it made again.
+- **In a demo** everything can be tried, and nothing saved, so strangers can't put anything on a public page.
+- **Left out for now:** extra pages, custom fonts and layouts, and a blog.
 
 ## Gym module
 
@@ -92,7 +103,7 @@ Cameron's request (2026-12-26): the schedule should look like an endless weekly 
 
 - **Photos:** import a website photo with `?w=480;800;1200&format=avif;webp;jpg&as=picture`, and the build makes every size and format. `app/photo.tsx` lets the browser choose.
 - **Caching:** `public/_headers` lets browsers keep everything in `/assets` for a year. Those names change with the content.
-- **Home page:** made once, by the build, and served as a file without starting the Worker (`"website": true` in a demo's `deploy.json`). Only the coming sessions are fetched, from `/upcoming`. This works because a demo's name, logo, and words are fixed in the code. Once owners can edit a website in the app, its page has to be made again after each change.
+- **Home page:** made once, by the build, and served as a file without starting the Worker (`"website": true` in a demo's `deploy.json`). Only the coming sessions are fetched, from `/upcoming`. This works because a demo's name, logo, and words are fixed in the code. A club's page is saved in its database instead: see "Website editor".
 - **Styles:** `mantine-styles.ts` leaves out the styles of Mantine components no page uses. It reads the imports, so there's no list to keep. Only builds do this; the dev server has them all.
 
 ## Progress

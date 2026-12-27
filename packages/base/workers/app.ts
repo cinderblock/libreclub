@@ -5,6 +5,7 @@ import { appContext, createApp } from '../server/context';
 import { resetDemo } from '../server/demo';
 import { tellReminder } from '../server/notify';
 import { extendSchedule } from '../server/schedule';
+import { serveHome } from '../server/website';
 import crons from './crons.json';
 
 const handle = createRequestHandler(() => import('virtual:react-router/server-build'), import.meta.env.MODE);
@@ -24,13 +25,21 @@ export default {
       origin = url.origin;
       deployment = { ...deployment, passkeyDomain: url.hostname };
     }
-    const app = await createApp(env, deployment, promise => ctx.waitUntil(promise), origin);
-    if (app.club.demo && !(await allowDemoRequest(request, env))) {
-      return new Response('Too many changes at once. Wait a minute, then try again.', { status: 429 });
-    }
-    const context = new RouterContextProvider();
-    context.set(appContext, app);
-    return handle(request, context);
+    const waitUntil = (promise: Promise<unknown>) => ctx.waitUntil(promise);
+    const answer = async () => {
+      const app = await createApp(env, deployment, waitUntil, origin);
+      if (app.club.demo && !(await allowDemoRequest(request, env))) {
+        return new Response('Too many changes at once. Wait a minute, then try again.', { status: 429 });
+      }
+      const context = new RouterContextProvider();
+      context.set(appContext, app);
+      return handle(request, context);
+    };
+    const home = request.method === 'GET' && new URL(request.url).pathname === '/';
+    // A demo's is fixed. While developing, a saved page would hide changes to the code.
+    return home && !deployment.demo && import.meta.env.MODE !== 'development'
+      ? serveHome(env.DB, import.meta.env.BUILD_ID, answer, waitUntil)
+      : answer();
   },
   async scheduled(event, env, ctx) {
     const deployment = parseDeployment(env.CLUB);

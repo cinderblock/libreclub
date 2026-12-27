@@ -202,7 +202,14 @@ test('someone who just misses the last spot is told they are waiting instead', a
 });
 
 test('members cannot reach staff pages or actions', async () => {
-  for (const url of ['/manage/series', '/manage/members', '/manage/reports', '/manage/club'])
+  for (const url of [
+    '/manage/series',
+    '/manage/members',
+    '/manage/reports',
+    '/manage/club',
+    '/manage/website',
+    '/manage/website/preview',
+  ])
     expect((await ana.request.get(url)).status()).toBe(403);
   const added = await ana.request.post('/manage/members', {
     form: { intent: 'add', name: 'X', email: 'x@example.com' },
@@ -394,4 +401,103 @@ test('cancelling late asks first, and still counts toward the week', async () =>
   await ana.getByRole('button', { name: 'Yes, cancel' }).click();
   await expect(ana.getByText('Cancelled late, so it still counts')).toBeVisible();
   await expect(week).toHaveAttribute('data-left', '1');
+});
+
+test('the owner writes a website, publishes it, and turns it off', async ({ browser }) => {
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto('/');
+  await expect(visitor).toHaveURL(/\/sign-in/);
+
+  await owner.goto('/schedule');
+  await owner.waitForLoadState('networkidle');
+  await manage(owner, 'Website');
+  const preview = owner.frameLocator('iframe[title="Website preview"]');
+  // Shown by scripts, on both sides of the frame, so the editor works once it's there.
+  const ready = () => expect(preview.getByRole('heading', { level: 1, includeHidden: true })).toBeAttached();
+  await ready();
+  const publish = owner.getByRole('button', { name: 'Publish' });
+  const status = owner.getByRole('status').last();
+  await publish.click();
+  await expect(owner.getByRole('alert')).toHaveText('About: Write something, or remove the section.');
+  // It opens the section that needs work.
+  await owner.getByRole('textbox', { name: 'Text', exact: true }).fill('We lift.\n\nBeginners are <b>welcome</b>.');
+  await expect(status).toHaveText('Not saved yet');
+
+  // Leaving asks first.
+  await owner.getByRole('link', { name: 'Members' }).click();
+  await expect(owner.getByRole('alert')).toContainText('You have unsaved changes');
+  await owner.getByRole('button', { name: 'Keep editing' }).click();
+  await owner.getByRole('button', { name: 'Save draft' }).click();
+  await expect(status).toHaveText('Draft saved');
+  await visitor.goto('/');
+  await expect(visitor).toHaveURL(/\/sign-in/);
+
+  await owner.reload();
+  await ready();
+  await owner.getByRole('button', { name: /^Prices/ }).click();
+  await owner.getByRole('textbox', { name: 'Name' }).fill('Monthly');
+  await owner.getByRole('textbox', { name: 'Price', exact: true }).fill('$90');
+  await owner.getByRole('button', { name: 'Move section up: Prices' }).click();
+  await owner.getByRole('button', { name: /^Visit/ }).click();
+  const remove = owner.getByRole('button', { name: 'Remove section: Visit' });
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  await owner.getByRole('button', { name: 'Undo' }).click();
+  await remove.click();
+  await owner.getByRole('button', { name: 'Add Text' }).click();
+  await owner.getByRole('textbox', { name: 'Heading' }).fill('Questions');
+  await owner.getByRole('textbox', { name: 'Text', exact: true }).fill('Ask us anything.');
+  await shot(owner, 'website-edit');
+
+  // The preview is the real page, before anything is published.
+  await owner.getByRole('radiogroup', { name: 'View' }).getByText('Preview').click();
+  // It goes to the section being edited.
+  await expect(preview.getByRole('heading', { name: 'Questions' })).toBeInViewport();
+  await expect(preview.getByText('Beginners are <b>welcome</b>.')).toBeVisible();
+  await expect(preview.getByRole('heading', { level: 2 })).toHaveText([
+    'About',
+    'Prices',
+    'Upcoming classes',
+    'Questions',
+  ]);
+  await expect(preview.getByRole('link', { name: 'Noon Strength' }).first()).toBeAttached();
+  await preview.getByRole('link', { name: 'See the full schedule' }).click();
+  await expect(preview.getByRole('heading', { name: 'Questions' })).toBeAttached();
+  await shot(owner, 'website-preview');
+  await publish.click();
+  await expect(status).toHaveText('Published');
+
+  await visitor.goto('/');
+  await expect(visitor.getByRole('heading', { level: 1 })).toHaveText('Welcome to Example Gym');
+  await expect(visitor.getByText('We lift.')).toBeVisible();
+  await expect(visitor.getByRole('link', { name: 'Noon Strength' }).first()).toBeVisible();
+  await shot(visitor, 'website');
+  // The second visit gets the saved page, which works the same.
+  await expect(async () => {
+    expect((await visitor.request.get('/')).headers()['cache-control']).toBe('no-cache');
+  }).toPass();
+  await visitor.reload();
+  await expect(visitor.getByRole('link', { name: 'Noon Strength' }).first()).toBeVisible();
+  // Its scripts run, or this would load a whole new page.
+  await visitor.waitForLoadState('networkidle');
+  await visitor.evaluate(() => Object.assign(window, { same: true }));
+  await visitor.getByRole('link', { name: 'Sign in' }).click();
+  await expect(visitor).toHaveURL(/\/sign-in/);
+  expect(await visitor.evaluate(() => 'same' in window)).toBe(true);
+
+  // A change to the club's settings shows up on the page.
+  await owner.getByRole('link', { name: 'Club settings' }).click();
+  await owner.getByLabel('Name').fill('Example Barbell');
+  await owner.getByRole('button', { name: 'Save' }).click();
+  await expect(status).toHaveText('Saved');
+  await visitor.goto('/');
+  await expect(visitor.getByRole('banner')).toContainText('Example Barbell');
+
+  await manage(owner, 'Website');
+  await expect(owner.getByText('Your website is public.')).toBeVisible();
+  await owner.getByRole('button', { name: 'Turn website off' }).click();
+  await owner.getByRole('button', { name: 'Yes, turn it off' }).click();
+  await expect(status).toHaveText('The website is off');
+  await visitor.goto('/');
+  await expect(visitor).toHaveURL(/\/sign-in/);
 });

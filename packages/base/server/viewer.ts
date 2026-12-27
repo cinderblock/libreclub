@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { createContext, data, redirect, type RouterContextProvider } from 'react-router';
+import { createContext, data, redirect, type MiddlewareFunction, type RouterContextProvider } from 'react-router';
 import { appContext } from './context';
 import { member, type Role } from './schema';
 
@@ -27,7 +27,7 @@ export const isStaff = (viewer: Pick<Viewer, 'role'>) => viewer.role !== 'member
  * Loads who is signed in, or sends them to sign in. Returns the cookies that keep them signed in.
  * `page` is the router's own `url`, because `request.url` can be the address of a page's data instead.
  */
-export async function identify(context: Context, request: Request, page: URL): Promise<string[]> {
+async function identify(context: Context, request: Request, page: URL): Promise<string[]> {
   const { auth, db } = context.get(appContext);
   const { response, headers } = await auth.api.getSession({ headers: request.headers, returnHeaders: true });
   if (!response) {
@@ -50,6 +50,14 @@ export async function identify(context: Context, request: Request, page: URL): P
   });
   return headers.getSetCookie();
 }
+
+/** For every page that needs someone signed in. */
+export const signedIn: MiddlewareFunction<Response> = async ({ context, request, url }, next) => {
+  const cookies = await identify(context, request, url);
+  const response = await next();
+  for (const cookie of cookies) response.headers.append('set-cookie', cookie);
+  return response;
+};
 
 export function requireOwner(context: Context): Viewer {
   const viewer = context.get(viewerContext);

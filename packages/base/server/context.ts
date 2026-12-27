@@ -9,6 +9,7 @@ import { WebPushSender, type PushSender } from './push';
 import * as schema from './schema';
 import { loadClub } from './settings';
 import type { Demo, Website } from './site';
+import { loadWebsite } from './website';
 
 export interface App {
   auth: Auth;
@@ -23,7 +24,7 @@ export interface App {
   origin: string;
   /** Missing in a demo, where strangers share accounts and would get each other's notifications. */
   push?: PushSender;
-  /** The public home page. Only demos have one until owners can build theirs in the app. */
+  /** The public home page. Missing while a club's website is off. */
   website?: Website;
   unofficial?: Demo['unofficial'];
   waitUntil: (promise: Promise<unknown>) => void;
@@ -39,7 +40,10 @@ export async function createApp(
 ): Promise<App> {
   checkPasskeyDomain(deployment.passkeyDomain, origin);
   const db = drizzle(env.DB, { schema });
-  const club = await loadClub(db, deployment);
+  const [club, website] = await Promise.all([
+    loadClub(db, deployment),
+    deployment.demo ? demoSite.website : loadWebsite(db),
+  ]);
   // A demo never sends email, or strangers could use it to write to anyone.
   const email: EmailSender = club.demo
     ? { send: async () => {} }
@@ -57,7 +61,7 @@ export async function createApp(
   });
   if (!club.demo && !env.MEDIA) throw new Error('The MEDIA bucket is missing');
   const images = club.demo || !env.MEDIA ? undefined : new R2ImageStore(env.MEDIA);
-  const { website, unofficial }: Partial<Demo> = club.demo ? demoSite : {};
+  const { unofficial }: Partial<Demo> = club.demo ? demoSite : {};
   const push = club.demo ? undefined : new WebPushSender(env.DB, origin);
   return { auth, club, db, d1: env.DB, email, images, origin, push, website, unofficial, waitUntil };
 }

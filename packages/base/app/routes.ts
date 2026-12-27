@@ -20,6 +20,8 @@ export default [
   route('manifest.webmanifest', 'routes/manifest.ts'),
   route('api/auth/*', 'routes/auth.ts'),
   route('sign-in', 'routes/sign-in.tsx'),
+  // Shown inside the editor, so it has no menu of its own.
+  route('manage/website/preview', 'routes/website-preview.tsx'),
   layout('routes/members-only.tsx', [
     route('schedule', 'routes/schedule.tsx'),
     route('sessions/:id', 'routes/session.tsx'),
@@ -31,6 +33,7 @@ export default [
       route('series', 'routes/manage-series.tsx'),
       route('members', 'routes/manage-members.tsx'),
       route('reports', 'routes/manage-reports.tsx'),
+      route('website', 'routes/manage-website.tsx'),
       route('club', 'routes/manage-club.tsx'),
     ]),
     ...moduleRoutes.flat(),

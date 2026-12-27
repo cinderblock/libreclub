@@ -100,7 +100,8 @@ Then, on your phone or computer:
 2. Under **Manage** and **Club settings**, set your club's name, logo, and color, and what you call your sessions and hosts, such as "classes" and "coaches".
 3. Under **Weekly sessions**, add your schedule. The menu uses your own word for sessions.
 4. Under **Members**, add your staff, then your members. They sign in with the address you enter.
-5. If you turned on the gym module, add the lifts and workouts you track under **Exercises**, then write each day under **Workouts**.
+5. If your club has no website, write one under **Website**, then select **Publish**. Until you do, your address goes straight to the schedule.
+6. If you turned on the gym module, add the lifts and workouts you track under **Exercises**, then write each day under **Workouts**.
 
 ## Notifications
 

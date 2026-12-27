@@ -62,7 +62,7 @@ test('a stranger reads the home page, then finds a session to book', async ({ pa
 test('the home page still works when the schedule doesn’t load', async ({ page }) => {
   await page.route('**/upcoming', route => route.abort());
   await page.goto('/');
-  await expect(page.getByText('The next climbs didn’t load. Try the full schedule.')).toBeVisible();
+  await expect(page.getByText('The upcoming climbs couldn’t load. See the full schedule below.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'See the full schedule' })).toBeVisible();
 });
 

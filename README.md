@@ -16,6 +16,7 @@ Each club runs its own copy, on its own Cloudflare account and domain, under its
 - **Problem reports:** a member reports a leaky faucet or missing towels, the owners hear about it, and the member hears when it's fixed.
 - **Privacy:** members' names are hidden from other members unless they choose to share them.
 - **Your club's look and words:** an owner sets the name, logo, and color in the app, and can call sessions "classes" and hosts "coaches". Any color works, because text adjusts to stay readable.
+- **A website, if you want one:** an owner fills in ready-made sections (about, prices, locations, and more), sees the real page while typing, and publishes it. The next sessions show up by themselves. Or leave it off, and keep the site you have.
 
 ### For gyms
 

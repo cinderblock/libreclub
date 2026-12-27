@@ -3,6 +3,7 @@ import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { newClub, type Club, type ClubSettings, type Deployment } from './config';
 import type { ImageStore } from './images';
 import * as schema from './schema';
+import { remakeHome } from './website';
 
 type Db = DrizzleD1Database<typeof schema>;
 type Pictures = Pick<Club, 'logo' | 'icon' | 'appIcon'>;
@@ -21,10 +22,14 @@ export async function loadClub(db: Db, { timeZone, demo }: Pick<Deployment, 'tim
 }
 
 async function save(db: Db, change: Partial<ClubSettings & Pictures>) {
-  await db
-    .insert(schema.clubSettings)
-    .values({ id: 1, ...newClub, ...change })
-    .onConflictDoUpdate({ target: schema.clubSettings.id, set: change });
+  await db.batch([
+    db
+      .insert(schema.clubSettings)
+      .values({ id: 1, ...newClub, ...change })
+      .onConflictDoUpdate({ target: schema.clubSettings.id, set: change }),
+    // The home page shows the club's name, logo, color, and words.
+    db.update(schema.website).set(remakeHome),
+  ]);
 }
 
 export const saveSettings = (db: Db, settings: ClubSettings) => save(db, settings);
