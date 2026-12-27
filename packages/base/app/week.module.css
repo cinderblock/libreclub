@@ -18,7 +18,47 @@
 
 /* Keeps whatever has the keyboard's focus out from under it. */
 html:has(.sticky) {
-  scroll-padding-top: 7rem;
+  scroll-padding-top: 8rem;
+}
+
+/* Rounded only where the week really starts and ends. */
+.bar {
+  container-type: inline-size;
+  box-sizing: border-box;
+  gap: 0.5rem;
+  align-items: center;
+  height: 1.75rem;
+  padding: 0 0.75rem;
+
+  /* The light color is see-through, and sessions scroll by underneath. */
+  background:
+    linear-gradient(var(--mantine-primary-color-light), var(--mantine-primary-color-light)), var(--mantine-color-body);
+}
+
+.bar[data-starts] {
+  border-start-start-radius: 1rem;
+  border-end-start-radius: 1rem;
+}
+
+.bar[data-ends] {
+  border-start-end-radius: 1rem;
+  border-end-end-radius: 1rem;
+}
+
+.bar .dots {
+  flex-shrink: 0;
+  gap: 0.2rem;
+}
+
+.bar .dot {
+  width: 0.7rem;
+  height: 0.7rem;
+}
+
+@container (max-width: 14rem) {
+  .unit {
+    display: none;
+  }
 }
 
 /* The line between two weeks. */

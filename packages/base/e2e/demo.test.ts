@@ -79,13 +79,24 @@ test('on a wide screen the schedule is a calendar that keeps going, and the brow
   const context = await browser.newContext({ baseURL, ...desktop });
   const page = await context.newPage();
   await lookAround(page, 'a member');
+  await page.goto('/schedule?weeks=4');
   await page.waitForLoadState('networkidle');
   const days = page.locator('section[data-when]');
-  // Seven days side by side, starting where the member's week does.
+  // Seven days side by side, from a Monday, whichever day the member's own week starts on.
+  await expect(days.first()).toContainText('Monday');
   const tops = await days.evaluateAll(all => all.slice(0, 8).map(day => day.getBoundingClientRect().top));
   expect(new Set(tops.slice(0, 7)).size).toBe(1);
   expect(tops[7]).toBeGreaterThan(tops[0]!);
   await expect(page.locator('[aria-current=date]')).toHaveCount(1);
+  // The member's next week covers seven days, on as many rows as that takes, and says what's left on each.
+  const first = (await page.locator('[data-week]').nth(1).getAttribute('data-week'))!;
+  const pieces = await page
+    .locator(`[data-bar="${first}"]`)
+    .evaluateAll(all => all.map(bar => ({ width: bar.getBoundingClientRect().width, text: bar.textContent })));
+  const column = await days.first().evaluate(day => day.getBoundingClientRect().width + 8);
+  expect(Math.round(pieces.reduce((sum, { width }) => sum + (width + 8) / column, 0))).toBe(7);
+  for (const { text } of pieces) expect(text).toContain('of 3 classes left');
+  await expect(page.locator('[data-week]').first()).toBeHidden();
   await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/demo-calendar-top.png') });
 
   // It goes past what can be booked.
@@ -217,7 +228,7 @@ test('the week counts down and back up, with a dot carried to the session and ba
   await page.waitForLoadState('networkidle');
   // Today's week, then the one that starts in three days.
   const weeks = page.locator('[data-week]');
-  await expect(weeks).toHaveCount(2);
+  await expect(weeks.first()).toContainText('Your week');
   await expect(weeks.nth(1)).toContainText('New week');
   await expect(page.getByText('Cancel at least 24 hours ahead to get a class back.')).toBeVisible();
   await expect(page.getByText(/^Cancel by\s/).first()).toBeVisible();
@@ -225,7 +236,7 @@ test('the week counts down and back up, with a dot carried to the session and ba
 
   const later = weeks.nth(1);
   /** Only that week, because an earlier test may have booked something in this one. */
-  const inIt = later.locator('..');
+  const inIt = page.locator(`[data-counts-in="${await later.getAttribute('data-week')}"]`);
   const open = inIt.getByRole('button', { name: /^Book:/ });
   const answer = await holdBookings(page);
   for (const left of [2, 1, 0]) {

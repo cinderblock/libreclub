@@ -1,7 +1,21 @@
 /* One page for both views. A narrow screen always gets the list, whatever was chosen on it. */
-.days {
+.weeks {
   display: flex;
   flex-direction: column;
+}
+
+/* In the list, a member's own week can go on past the end of a row, and its heading stays in view until then. */
+.week,
+.days {
+  display: contents;
+}
+
+.row {
+  margin-top: 1.5rem;
+}
+
+.week:first-child > .row {
+  margin-top: 0;
 }
 
 .day {
@@ -30,7 +44,9 @@
 }
 
 .views,
-.short {
+.short,
+.bar,
+.calendarOnly {
   display: none;
 }
 
@@ -50,24 +66,53 @@
     max-width: 100rem;
   }
 
-  .page:not(.calendar) .week {
+  .page:not(.calendar) .weeks {
     max-width: 43rem;
+  }
+
+  .calendar .week {
+    --heading: 3rem;
+    --bars: 0rem;
+
+    display: block;
+  }
+
+  .calendar .week[data-bars] {
+    --bars: 2.25rem;
   }
 
   .calendar .days {
     display: grid;
+    grid-template-rows: var(--bars) auto;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 0.5rem;
+    column-gap: 0.5rem;
   }
 
-  /* One height for every week's heading, because the days stop right below it. */
-  .calendar .week > :first-child {
+  /* One height for every week's heading, because the bars and days stop right below it. */
+  .calendar .row {
     box-sizing: border-box;
-    height: 4rem;
+    display: flex;
+    height: var(--heading);
+  }
+
+  .calendar .week .listOnly {
+    display: none;
+  }
+
+  /* Reaches down beside the days, which gives it room to stay in view. */
+  .calendar .bar {
+    position: sticky;
+    top: var(--heading);
+    z-index: 2;
+    display: flex;
+    grid-row: 1 / span 2;
+    align-self: start;
+    margin-top: 0.25rem;
   }
 
   .calendar .day {
     display: flex;
+    grid-row: 2;
     gap: 0.5rem;
     min-height: 6rem;
     margin-top: 0;
@@ -75,7 +120,7 @@
 
   .calendar .date {
     position: sticky;
-    top: 4rem;
+    top: calc(var(--heading) + var(--bars));
     z-index: 1;
     padding: 0.3rem 0.5rem;
     font-size: 1rem;

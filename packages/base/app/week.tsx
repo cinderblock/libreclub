@@ -1,5 +1,5 @@
-import { Text } from '@mantine/core';
-import { useLayoutEffect, useRef } from 'react';
+import { Text, VisuallyHidden } from '@mantine/core';
+import { useLayoutEffect, useRef, type Ref } from 'react';
 import { useFetchers } from 'react-router';
 import type { CancelTerms, Week } from '../server/allowance';
 import { costs, guess, isFull, type BookingAnswer, type Spots } from './optimistic';
@@ -48,6 +48,8 @@ export function useWeeks(weeks: Week[], sessions: Weekly[]): ShownWeek[] {
 
 /** With more than this, a single dot stands for all of them. */
 const MOST_DOTS = 10;
+/** A bar may be only one day wide. */
+const MOST_BAR_DOTS = 5;
 
 const center = (element: Element) => {
   const { left, top, width, height } = element.getBoundingClientRect();
@@ -78,33 +80,56 @@ function fly(from: Element, to: Element) {
     .addEventListener('finish', () => dot.remove());
 }
 
-/** Sends a dot out when a session is booked, and back when it's given up in time. */
-function useFlights({ costs, left, limit }: ShownWeek) {
+/**
+ * Sends a dot out when a session is booked, and back when it's given up in time. The calendar draws a week once in
+ * each row it touches, so with `sameRow` only the one in the session's own row does.
+ */
+function useFlights({ costs, left, limit }: ShownWeek, most: number, sameRow = false) {
   const dots = useRef<HTMLSpanElement>(null);
   const before = useRef<{ costs: Costs; left: number }>(undefined);
   useLayoutEffect(() => {
     const old = before.current;
     before.current = { costs, left };
+    // The calendar and the list are both on the page, and one of them is hidden.
+    if (!dots.current?.getClientRects().length) return;
     if (!old || old.left === left || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     for (const [id, cost] of costs) {
       const was = old.costs.get(id);
       if (was === undefined || was === cost) continue;
       // The dot that just emptied, or is about to fill.
-      const dot = dots.current?.children[limit > MOST_DOTS ? 0 : Math.min(old.left, left)];
+      const dot = dots.current.children[limit > most ? 0 : Math.min(old.left, left)];
       const card = document.querySelector(`[data-spot="${id}"]`);
+      if (sameRow && card?.closest('[data-row]') !== dots.current.closest('[data-row]')) continue;
       if (dot && card) fly(...((cost > was ? [dot, card] : [card, dot]) as [Element, Element]));
     }
   });
   return dots;
 }
 
+function Dots({ ref, left, limit, most }: { ref: Ref<HTMLSpanElement>; left: number; limit: number; most: number }) {
+  return (
+    <span ref={ref} className={styles.dots} aria-hidden>
+      {Array.from({ length: limit > most ? 1 : limit }, (_, i) => (
+        <span key={i} className={styles.dot} data-full={i < left || undefined} />
+      ))}
+    </span>
+  );
+}
+
+interface CounterProps {
+  week: ShownWeek;
+  follows?: boolean;
+  sticky?: boolean;
+  className?: string;
+}
+
 /** Marks where one of the viewer's weeks starts and ends, and counts what they have left in it. */
-export function WeekCounter({ week, follows, sticky }: { week: ShownWeek; follows?: boolean; sticky?: boolean }) {
-  const dots = useFlights(week);
+export function WeekCounter({ week, follows, sticky, className = '' }: CounterProps) {
+  const dots = useFlights(week, MOST_DOTS);
   const { left, limit, firstDay, lastDay } = week;
   return (
     <div
-      className={`${styles.week} ${sticky ? styles.sticky : ''} ${follows ? styles.follows : ''}`}
+      className={`${styles.week} ${sticky ? styles.sticky : ''} ${follows ? styles.follows : ''} ${className}`}
       data-left={left}
       data-week={week.first}
     >
@@ -117,11 +142,7 @@ export function WeekCounter({ week, follows, sticky }: { week: ShownWeek; follow
         </Text>
       </div>
       <div className={styles.count}>
-        <span ref={dots} className={styles.dots} aria-hidden>
-          {Array.from({ length: limit > MOST_DOTS ? 1 : limit }, (_, i) => (
-            <span key={i} className={styles.dot} data-full={i < left || undefined} />
-          ))}
-        </span>
+        <Dots ref={dots} left={left} limit={limit} most={MOST_DOTS} />
         <Text size="sm" aria-live="polite" aria-atomic>
           <strong key={left} className={styles.number}>
             {left}
@@ -133,10 +154,52 @@ export function WeekCounter({ week, follows, sticky }: { week: ShownWeek; follow
   );
 }
 
-/** The same line between weeks, when there's nothing to count in them. */
-export function WeekHeading({ title, range }: { title?: string; range: string }) {
+interface BarProps {
+  week: ShownWeek;
+  /** Where it starts in this row, from 1, and how many days of the row it covers. */
+  column: number;
+  days: number;
+  /** Whether an earlier row already has the start of it. */
+  continued: boolean;
+  startsHere: boolean;
+  endsHere: boolean;
+  className?: string;
+}
+
+/** The same count for the calendar: a bar over the days it's for, which goes on in the next row like a long event. */
+export function WeekBar({ week, column, days, continued, startsHere, endsHere, className = '' }: BarProps) {
+  const { words } = useClub();
+  const dots = useFlights(week, MOST_BAR_DOTS, true);
+  const { left, limit, firstDay, lastDay } = week;
   return (
-    <div className={`${styles.week} ${styles.sticky}`}>
+    <div
+      className={`${styles.bar} ${className}`}
+      style={{ gridColumn: `${column} / span ${days}` }}
+      data-bar={week.first}
+      data-left={left}
+      data-starts={startsHere || undefined}
+      data-ends={endsHere || undefined}
+      aria-hidden={continued || undefined}
+    >
+      <Dots ref={dots} left={left} limit={limit} most={MOST_BAR_DOTS} />
+      <Text size="sm" truncate aria-live={continued ? undefined : 'polite'} aria-atomic>
+        <VisuallyHidden component="span">
+          {firstDay} – {lastDay}:{' '}
+        </VisuallyHidden>
+        <strong key={left} className={styles.number}>
+          {left}
+        </strong>{' '}
+        of {limit}
+        <span className={styles.unit}> {words.session.many}</span> left
+      </Text>
+    </div>
+  );
+}
+
+/** The same line between weeks, when there's nothing to count in them. */
+export function WeekHeading({ title, range, className = '' }: { title?: string; range: string; className?: string }) {
+  return (
+    <div className={`${styles.week} ${styles.sticky} ${className}`}>
       <Text component="h2" fw={700} lh={1.3}>
         {title ? (
           <>
