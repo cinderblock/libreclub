@@ -66,6 +66,8 @@ export const settingsSchema = z.object({
     .int('Enter a whole number of hours.')
     .min(0, 'Enter 0 hours or more.')
     .max(168, 'Enter 168 hours (a week) or less.'),
+  /** Whether members can look at earlier weeks of the schedule. Staff always can. */
+  showPast: z.boolean(),
 });
 
 export type ClubSettings = z.infer<typeof settingsSchema>;
@@ -77,6 +79,7 @@ export const newClub: ClubSettings = {
   words: { session: { one: 'session', many: 'sessions' }, host: { one: 'host', many: 'hosts' } },
   offerMinutes: 60,
   cancelHours: 24,
+  showPast: false,
 };
 
 export interface Club extends ClubSettings, Pick<Deployment, 'timeZone' | 'demo'> {

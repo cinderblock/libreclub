@@ -98,8 +98,21 @@ Cameron's request (2026-12-26): the schedule should look like an endless weekly 
 - **A weekday that never has anything is a narrow strip** (Cameron, 2026-12-27). `closedWeekdays` finds it from the series and the sessions, so there's no setting to keep. A button widens it, and the browser remembers. The strip stays so that the dates still run on.
 - **Scrolling adds weeks,** by changing `?weeks=` in the address. Going back returns to the same place. It stops at a year, or when no series goes on.
 - **Past the four weeks that can be booked,** sessions come from the series (`planned` in `server/schedule.ts`) and say when booking opens. They aren't in the database yet.
-- **Days gone by** show only in the calendar, and only for this week.
-- **Not built:** earlier weeks, and a view with a scale of hours.
+- **Earlier weeks** (Cameron, 2026-12-27): staff press "Earlier weeks" for four more at a time (`?back=`), up to a year, and see how many had booked. Members can't, unless an owner turns it on in the club settings (`show_past`). Without looking back, days gone by show only in the calendar, and only for this week.
+- **Not built:** a view with a scale of hours, and jumping to a date.
+
+## Insights
+
+Cameron's request (2026-12-27): help an owner decide about staffing and scheduling, with popular, overbooked, and underbooked days, and do it better than other products.
+
+- **Owners only,** under Manage. It compares coaches, so coaches don't see it.
+- **It starts with what to do.** "Worth a look" names the weekly sessions that are full with people left waiting, mostly empty, or short of their minimum, and the nearest time that day with room. Then days, times, weeks, hosts, and every weekly session.
+- **Rules** (`server/insights.ts`): at least 3 times in the period. Too full means sold out half the time or more, with at least one person left waiting on average. Quiet means under 40% booked. Short means under the minimum a third of the time or more. "Near" is within 3 hours.
+- **Whole weeks up to yesterday,** so each weekday counts equally often. The weeks before are shown only if the club had a schedule all along.
+- **It counts bookings, not visits,** and the page says so. No-shows need attendance check-in first.
+- **`booking.gave_up_spot`** tells a cancelled spot from someone leaving the waitlist. Cancellations from before it existed aren't counted as late.
+- **Blue shades, not the club's color,** because a pale color would leave no difference between full and empty.
+- **Not built:** no-shows, members who stopped coming, and a weekly email.
 
 ## Load speed
 

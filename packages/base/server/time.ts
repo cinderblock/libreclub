@@ -9,6 +9,12 @@ export function sessionTime(startsAt: Date, endsAt: Date, timeZone: string) {
   };
 }
 
+/** Minutes past midnight on the club's clock. */
+export function minutesOf(at: number, timeZone: string) {
+  const { hour, minute } = Temporal.Instant.fromEpochMilliseconds(at).toZonedDateTimeISO(timeZone);
+  return hour * 60 + minute;
+}
+
 /** For example "Pacific Time". */
 export function zoneName(timeZone: string) {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longGeneric' }).formatToParts();

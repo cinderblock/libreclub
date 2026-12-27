@@ -64,8 +64,8 @@ const tables = [
   'auth_user',
 ];
 
-/** Days before today with sessions too, so there's something to give feedback on. */
-const PAST_DAYS = 2;
+/** Days before today with sessions too, so there's something to look back on. */
+const PAST_DAYS = 12 * 7;
 
 const problems = [
   { from: 3, topic: 'broken', text: 'The faucet in the bathroom keeps dripping.', hoursAgo: 5, fixed: false },
@@ -125,11 +125,11 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
     db
       .prepare(
         `INSERT INTO session_template (id, title, host_id, capacity, minimum, weekdays, start_time, duration_minutes, starts_on)
-         SELECT key + 1, value ->> 'title', ?2, value ->> 'capacity', value ->> 'minimum', value ->> 'weekdays', value ->> 'startTime',
+         SELECT key + 1, value ->> 'title', iif(key % 3 = 2, ?4, ?2), value ->> 'capacity', value ->> 'minimum', value ->> 'weekdays', value ->> 'startTime',
            value ->> 'durationMinutes', ?3
          FROM json_each(?1)`,
       )
-      .bind(JSON.stringify(demo.series), visitors.staff.id, from),
+      .bind(JSON.stringify(demo.series), visitors.staff.id, from, visitors.owner.id),
     db
       .prepare(
         `INSERT INTO session (id, template_id, title, host_id, capacity, minimum, local_date, starts_at, ends_at)
@@ -139,7 +139,7 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
       )
       .bind(JSON.stringify(sessions)),
     limitMember(db, club, now),
-    // Fills each session with a different crowd: some half empty, some full with a waitlist.
+    // Fills each session to come with a different crowd: some half empty, some full with a waitlist.
     db
       .prepare(
         `INSERT INTO booking (session_id, member_id, status, created_at)
@@ -147,9 +147,33 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
        FROM (
          SELECT s.id AS sessionId, m.id AS memberId, s.capacity, s.id * 7 % (s.capacity + 3) AS crowd,
            row_number() OVER (PARTITION BY s.id ORDER BY (m.rowid * 7919 + s.id * 104729) % 1009, m.id) AS place
-         FROM session s JOIN member m WHERE m.id NOT IN ('demo-member', 'demo-staff', 'demo-owner')
+         FROM session s JOIN member m
+         WHERE s.starts_at > ?1 AND m.id NOT IN ('demo-member', 'demo-staff', 'demo-owner')
        )
        WHERE place <= crowd ORDER BY sessionId, place`,
+      )
+      .bind(now.getTime()),
+    // Those gone by had about the same crowd every week, larger on some days than on others. Now and then, the last
+    // to book cancelled a few hours before.
+    db
+      .prepare(
+        `INSERT INTO booking (session_id, member_id, status, created_at, cancelled_at, gave_up_spot)
+         SELECT sessionId, memberId,
+           CASE WHEN place > crowd THEN 'cancelled' WHEN place <= capacity THEN 'booked' ELSE 'waitlisted' END,
+           starts_at - (24 + (sessionId * 31 + place * 17) % 96) * 3600000,
+           iif(place > crowd, starts_at - (1 + sessionId % 9) * 3600000, NULL), place > crowd
+         FROM (
+           SELECT *, max(1, CAST(round(capacity * (0.25 + popular * 0.17)) AS INTEGER) + sessionId * 7 % 5 - 2) AS crowd
+           FROM (
+             SELECT s.id AS sessionId, m.id AS memberId, s.capacity, s.starts_at,
+               (s.template_id * 5 + strftime('%w', s.local_date) * 3) % 6 AS popular,
+               row_number() OVER (PARTITION BY s.id ORDER BY (m.rowid * 7919 + s.id * 104729) % 1009, m.id) AS place
+             FROM session s JOIN member m
+             WHERE s.starts_at <= ?1 AND m.id NOT IN ('demo-member', 'demo-staff', 'demo-owner')
+           )
+         )
+         WHERE place <= crowd OR (place = crowd + 1 AND crowd < capacity AND sessionId % 3 = 0)
+         ORDER BY sessionId, place`,
       )
       .bind(now.getTime()),
     // The member went to one that had room, and hasn't said yet how it was.

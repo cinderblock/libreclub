@@ -1,12 +1,12 @@
 import { Anchor, Badge, Button, Card, Group, SegmentedControl, Stack, Text, Title } from '@mantine/core';
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { data, isRouteErrorResponse, Link, useNavigate, useNavigation } from 'react-router';
 import { cancelTerms, weekOf, weeksBetween, type CancelTerms } from '../../server/allowance';
 import { beforeCancelling, book, cancelBooking, promotes, reachedMinimum, type BookResult } from '../../server/booking';
 import { appContext, type App } from '../../server/context';
 import { tellMinimum, tellMoved } from '../../server/notify';
 import { closedWeekdays, clubToday, DAYS_AHEAD, planned } from '../../server/schedule';
-import { sessionTime, zoneName } from '../../server/time';
+import { minutesOf, sessionTime, zoneName } from '../../server/time';
 import { isStaff, viewerContext } from '../../server/viewer';
 import { BookButton, Standing, useBooking } from '../booking';
 import type { BookingAnswer } from '../optimistic';
@@ -84,6 +84,8 @@ const remember = (name: string, value: string) => {
 /** How many weeks to start with, and to add each time the end comes near. */
 const STEP = 2;
 const MOST_WEEKS = 52;
+/** How many earlier weeks each press adds. */
+const STEP_BACK = 4;
 
 const formatter = (options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' });
@@ -95,11 +97,6 @@ const listed = new Intl.ListFormat('en-US');
 
 const dayBefore = (date: string) => new Date(Date.parse(date) - 86_400_000).toISOString().slice(0, 10);
 
-const minutesOf = (at: number, timeZone: string) => {
-  const { hour, minute } = Temporal.Instant.fromEpochMilliseconds(at).toZonedDateTimeISO(timeZone);
-  return hour * 60 + minute;
-};
-
 export { shouldRevalidate } from '../optimistic';
 
 export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Schedule');
@@ -109,10 +106,15 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const viewer = context.get(viewerContext);
   const now = new Date();
   const today = clubToday(club.timeZone, now);
-  const asked = Math.trunc(Number(new URL(request.url).searchParams.get('weeks')) || 0);
-  const count = Math.min(MOST_WEEKS, Math.max(STEP, asked));
+  const { searchParams } = new URL(request.url);
+  const asked = (name: string) => Math.trunc(Number(searchParams.get(name)) || 0);
+  const ahead = Math.min(MOST_WEEKS, Math.max(STEP, asked('weeks')));
+  const mayLookBack = isStaff(viewer) || club.showPast;
+  const back = mayLookBack ? Math.min(MOST_WEEKS, Math.max(0, asked('back'))) : 0;
+  const count = back + ahead;
   // Always from a Monday. A member's own week may start on another day, so it's drawn across the rows instead.
-  const first = Temporal.PlainDate.from(weekOf(today, 1).first);
+  const thisWeek = Temporal.PlainDate.from(weekOf(today, 1).first);
+  const first = thisWeek.subtract({ weeks: back });
   const until = first.add({ weeks: count }).toString();
 
   const { results } = await d1
@@ -185,10 +187,16 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const view = views.find(name => cookies.includes(`${VIEW_COOKIE}=${name}`)) ?? 'calendar';
   const lastDay = Temporal.PlainDate.from(until).subtract({ days: 1 }).toString();
   const lastBookable = Temporal.PlainDate.from(today).add({ days: DAYS_AHEAD }).toString();
-  const allowance = await weeksBetween(d1, viewer, first.toString(), lastDay);
+  const allowance = await weeksBetween(d1, viewer, thisWeek.toString(), lastDay);
+  const earlier =
+    mayLookBack && back < MOST_WEEKS
+      ? await d1.prepare(`SELECT 1 FROM session WHERE local_date < ? LIMIT 1`).bind(first.toString()).first()
+      : null;
   return {
     weeks,
-    more: more && count < MOST_WEEKS,
+    back,
+    earlier: Boolean(earlier),
+    more: more && ahead < MOST_WEEKS,
     view,
     closed: await closedWeekdays(d1, first.toString(), today),
     wide: cookies.includes(`${CLOSED_COOKIE}=wide`),
@@ -307,6 +315,43 @@ function MoreWeeks({ to, failed }: { to: string; failed: boolean }) {
   );
 }
 
+/** Adds weeks above, for whoever may look back. */
+function EarlierWeeks({ back, ahead, failed }: { back: number; ahead: number; failed: boolean }) {
+  const { state, location } = useNavigation();
+  const search = `?weeks=${ahead}&back=${Math.min(MOST_WEEKS, back + STEP_BACK)}`;
+  return (
+    <Group justify="center">
+      {failed && <Text size="sm">Couldn’t load.</Text>}
+      <Button
+        component={Link}
+        to={`/schedule${search}`}
+        replace
+        preventScrollReset
+        variant="default"
+        loading={state === 'loading' && location.search === search}
+      >
+        Earlier weeks
+      </Button>
+    </Group>
+  );
+}
+
+/** Goes to the newest of the weeks that were just added above, because people look back from there. */
+function useLookBack(back: number) {
+  const weeks = useRef<HTMLDivElement>(null);
+  const before = useRef(back);
+  useLayoutEffect(() => {
+    const added = back - before.current;
+    before.current = back;
+    // Its heading, because the list draws no box for a week.
+    if (added <= 0) return;
+    const heading = weeks.current!.querySelectorAll('[data-row]')[added - 1]!.firstElementChild!;
+    // To the very top, because `scrollIntoView` leaves room for a heading that would stay there from the week before.
+    scrollTo(0, heading.getBoundingClientRect().top + scrollY);
+  }, [back]);
+  return weeks;
+}
+
 function Times({ start, end, host }: { start: string; end: string; host: string | null }) {
   // "6:00 – 7:00 AM", when both are in the same half of the day.
   const from = start.slice(-3) === end.slice(-3) ? start.slice(0, -3) : start;
@@ -323,7 +368,7 @@ function Times({ start, end, host }: { start: string; end: string; host: string 
   );
 }
 
-function SessionCard({ session, usedUp }: { session: Listed; usedUp: boolean }) {
+function SessionCard({ session, usedUp, staff }: { session: Listed; usedUp: boolean; staff: boolean }) {
   const booking = useBooking(session);
   const scheduled = session.status === 'scheduled';
   const open = scheduled && !session.ended;
@@ -339,6 +384,12 @@ function SessionCard({ session, usedUp }: { session: Listed; usedUp: boolean }) 
         {scheduled && session.ended && session.mine === 'booked' && (
           <Text size="sm" c="dimmed">
             You had a spot
+          </Text>
+        )}
+        {staff && scheduled && session.ended && (
+          <Text size="sm" c="dimmed">
+            {session.booked} of {session.capacity} booked
+            {session.waiting > 0 && `, ${session.waiting} left waiting`}
           </Text>
         )}
       </div>
@@ -369,6 +420,8 @@ function LaterCard({ session }: { session: Later }) {
 /** Whether nothing is still to come on it. */
 const isOver = (day: Day) => day.later.length === 0 && day.sessions.every(session => session.ended);
 
+const isEmpty = (day: Day) => day.later.length === 0 && day.sessions.length === 0;
+
 interface DayProps {
   day: Day;
   column: number;
@@ -377,15 +430,17 @@ interface DayProps {
   shown: ShownWeek | undefined;
   /** Only a strip in the calendar, because nothing is ever on that weekday. */
   narrow: boolean;
+  staff: boolean;
 }
 
-function DaySection({ day, column, times, shown, narrow }: DayProps) {
+function DaySection({ day, column, times, shown, narrow, staff }: DayProps) {
   return (
     <section
       className={styles.day}
       style={{ gridColumn: column }}
       data-when={day.when}
       data-over={isOver(day) || undefined}
+      data-empty={isEmpty(day) || undefined}
       data-counts-in={shown?.first}
       data-first={column === 1 || undefined}
       data-narrow={narrow || undefined}
@@ -409,6 +464,7 @@ function DaySection({ day, column, times, shown, narrow }: DayProps) {
                 key={session.id}
                 session={session}
                 usedUp={shown?.left === 0 && !shown.costs.get(session.id)}
+                staff={staff}
               />
             ))}
             {later.map(session => (
@@ -422,9 +478,9 @@ function DaySection({ day, column, times, shown, narrow }: DayProps) {
 }
 
 /** For the list, which would otherwise show a week with nothing in it. */
-function NothingLeft({ days }: { days: Day[] }) {
+function NothingLeft({ days, past }: { days: Day[]; past: boolean }) {
   const { words } = useClub();
-  if (!days.every(isOver)) return null;
+  if (!days.every(past ? isEmpty : isOver)) return null;
   return (
     <Text className={styles.nothing} mt="sm">
       {days.some(day => day.sessions.length > 0)
@@ -435,7 +491,8 @@ function NothingLeft({ days }: { days: Day[] }) {
 }
 
 export default function Schedule({ loaderData }: Route.ComponentProps) {
-  const { weeks, more, closed, staff, zone, allowance, cancelHours, weeksAhead, failed = false }: Loaded = loaderData;
+  const { weeks, back, earlier, more, closed, staff, zone, allowance, cancelHours, weeksAhead }: Loaded = loaderData;
+  const { failed = false }: Loaded = loaderData;
   const { words } = useClub();
   const [view, setView] = useState<View>(loaderData.view);
   const [wide, setWide] = useState(loaderData.wide);
@@ -447,6 +504,8 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
   );
   const all = weeks.flatMap(week => week.days);
   const lastDay = all.at(-1)!.date;
+  const ahead = weeks.length - back;
+  const lookBack = useLookBack(back);
   const limitFor = (date: string) => limits.find(week => week.first <= date && date <= week.last);
   const bookable = new Set(allowance.filter(week => week.bookable).map(week => week.first));
   const empty = !more && weeks.every(week => week.days.every(day => !day.sessions.length && !day.later.length));
@@ -497,6 +556,7 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
         </Group>
       </Group>
       {allowance.length > 0 && <CancelRule hours={cancelHours} />}
+      {earlier && <EarlierWeeks back={back} ahead={ahead} failed={failed} />}
       {empty ? (
         <Text>
           No {words.session.many} on the schedule yet.{' '}
@@ -507,7 +567,7 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
           )}
         </Text>
       ) : (
-        <div className={styles.weeks}>
+        <div className={styles.weeks} ref={lookBack} data-past={back > 0 || undefined}>
           {weeks.map(({ first, range, days }, i) => {
             const times = [
               ...new Set(days.flatMap(day => [...day.sessions, ...day.later]).map(session => session.minutes)),
@@ -522,11 +582,11 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
               <div key={first} className={styles.week} data-row data-bars={barred || undefined}>
                 <WeekHeading
                   // With a weekly limit, the list is divided by the member's own weeks instead.
-                  className={`${styles.row} ${limits.length > 0 ? styles.calendarOnly : ''}`}
-                  title={['This week', 'Next week'][i]}
+                  className={`${styles.row} ${limits.length > 0 && i >= back ? styles.calendarOnly : ''}`}
+                  title={{ [-1]: 'Last week', 0: 'This week', 1: 'Next week' }[i - back]}
                   range={range}
                 />
-                {limits.length === 0 && <NothingLeft days={days} />}
+                {(limits.length === 0 || i < back) && <NothingLeft days={days} past={back > 0} />}
                 <div
                   className={styles.days}
                   style={{ '--slots': Math.max(1, times.length), '--columns': columns } as CSSProperties}
@@ -555,7 +615,7 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                             />
                           ))}
                         {begins && (shown.last <= lastDay || !more) && (
-                          <NothingLeft days={all.filter(other => limitFor(other.date) === shown)} />
+                          <NothingLeft days={all.filter(other => limitFor(other.date) === shown)} past={back > 0} />
                         )}
                         {starts && counted && (
                           <WeekBar
@@ -584,6 +644,7 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                           times={times}
                           shown={shown}
                           narrow={isNarrow(column + 1)}
+                          staff={staff}
                         />
                       </Fragment>
                     );
@@ -594,7 +655,9 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
           })}
         </div>
       )}
-      {(more || failed) && <MoreWeeks to={`/schedule?weeks=${weeks.length + (more ? STEP : 0)}`} failed={failed} />}
+      {(more || failed) && (
+        <MoreWeeks to={`/schedule?weeks=${ahead + (more ? STEP : 0)}${back ? `&back=${back}` : ''}`} failed={failed} />
+      )}
     </Stack>
   );
 }

@@ -142,7 +142,7 @@ export async function cancelBooking(
       .bind(sessionId, memberId),
     db
       .prepare(
-        `UPDATE booking SET status = 'cancelled', cancelled_at = ?3,
+        `UPDATE booking SET status = 'cancelled', cancelled_at = ?3, gave_up_spot = status = 'booked',
            counts = status = 'booked' AND NOT free_cancel
              AND (SELECT weekly_limit FROM member WHERE id = ?2) IS NOT NULL
              AND (SELECT ${pastCutoff('s', '?3')} FROM session s WHERE s.id = ?1)

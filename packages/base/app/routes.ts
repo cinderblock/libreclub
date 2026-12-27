@@ -34,6 +34,7 @@ export default [
       route('members', 'routes/manage-members.tsx'),
       route('reports', 'routes/manage-reports.tsx'),
       route('website', 'routes/manage-website.tsx'),
+      route('insights', 'routes/manage-insights.tsx'),
       route('club', 'routes/manage-club.tsx'),
     ]),
     ...moduleRoutes.flat(),

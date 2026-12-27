@@ -284,9 +284,10 @@ const moved = (page: Page) => page.evaluate(() => (window as unknown as { moved:
 test('a coach cannot take a spot in their own class', async ({ page }) => {
   await lookAround(page, 'a coach');
   await expect(page.getByText('You’re the coach').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: /^(Book|Join waitlist):/ })).toHaveCount(0);
+  const own = page.locator('.mantine-Card-root').filter({ hasText: 'You’re the coach' });
+  await expect(own.getByRole('button', { name: /^(Book|Join waitlist):/ })).toHaveCount(0);
   await shot(page, 'demo-coach');
-  const session = (await page.locator('a[href^="/sessions/"]').last().getAttribute('href'))!;
+  const session = (await own.last().getByRole('link').first().getAttribute('href'))!;
   const refused = await page.request.post('/schedule', {
     form: { intent: 'book', session: session.split('/').at(-1)! },
   });

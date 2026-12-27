@@ -1,0 +1,220 @@
+/* Blue whatever the club's color is, because a pale or gray one would leave no difference between full and empty. */
+.results {
+  --mark: #257de0;
+
+  transition: opacity 150ms;
+}
+
+:global([data-mantine-color-scheme='dark']) .results {
+  --mark: #338ced;
+}
+
+.results[data-loading] {
+  opacity: 0.6;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.6rem;
+}
+
+.ideas,
+.days,
+.trend {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.ideas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 0.6rem;
+}
+
+.days {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.6rem 0.75rem;
+}
+
+.days li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+}
+
+.track {
+  height: 1rem;
+}
+
+.bar {
+  height: 100%;
+  background: var(--mark);
+  border-radius: 0 4px 4px 0;
+}
+
+.grid {
+  width: 100%;
+  font-size: var(--mantine-font-size-sm);
+  table-layout: fixed;
+  border-spacing: 2px;
+  border-collapse: separate;
+}
+
+.grid th {
+  font-weight: 400;
+}
+
+.grid tr > :first-child {
+  width: 4.5rem;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.cell {
+  padding: 0.5rem 0;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  border-radius: 4px;
+}
+
+/* So that 100% has room on a small phone. */
+@media (max-width: 30em) {
+  .grid tr > :first-child {
+    width: 4rem;
+  }
+
+  .grid {
+    font-size: var(--mantine-font-size-xs);
+  }
+}
+
+.cell[data-shade='0'] {
+  color: #191919;
+  background: #cce3fd;
+}
+
+.cell[data-shade='1'] {
+  color: #191919;
+  background: #9dc8f7;
+}
+
+.cell[data-shade='2'] {
+  color: #191919;
+  background: #6aabf1;
+}
+
+.cell[data-shade='3'] {
+  color: #fff;
+  background: #2370cd;
+}
+
+.cell[data-shade='4'] {
+  color: #fff;
+  background: #0e3d7e;
+}
+
+/* The other way around, so that empty still fades into the page. */
+:global([data-mantine-color-scheme='dark']) .cell[data-shade='0'] {
+  color: #fff;
+  background: #0e3d7e;
+}
+
+:global([data-mantine-color-scheme='dark']) .cell[data-shade='1'] {
+  color: #fff;
+  background: #1757ac;
+}
+
+:global([data-mantine-color-scheme='dark']) .cell[data-shade='2'] {
+  color: #fff;
+  background: #2370cd;
+}
+
+:global([data-mantine-color-scheme='dark']) .cell[data-shade='3'] {
+  color: #191919;
+  background: #6aabf1;
+}
+
+:global([data-mantine-color-scheme='dark']) .cell[data-shade='4'] {
+  color: #191919;
+  background: #cce3fd;
+}
+
+.trend {
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+}
+
+.trend li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.value,
+.date {
+  font-size: var(--mantine-font-size-xs);
+  white-space: nowrap;
+}
+
+.column {
+  width: 100%;
+  max-width: 3rem;
+  background: var(--mark);
+  border-radius: 4px 4px 0 0;
+}
+
+.date {
+  height: 1.2rem;
+  margin-top: 0.25rem;
+  color: var(--mantine-color-dimmed);
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 0.4rem 0.75rem 0.4rem 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  vertical-align: top;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.table td {
+  white-space: nowrap;
+}
+
+.table :is(th, td):first-child {
+  text-align: left;
+}
+
+.table :is(th, td):last-child {
+  padding-right: 0;
+}
+
+.table thead th {
+  font-size: var(--mantine-font-size-sm);
+}
+
+.table tbody th {
+  font-weight: 400;
+}
+
+.table .group {
+  padding-top: 0.9rem;
+  font-weight: 600;
+}

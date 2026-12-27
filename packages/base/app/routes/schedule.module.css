@@ -58,9 +58,10 @@
   display: none;
 }
 
-/* The list starts with what's next. */
-.day[data-over],
-.card[data-ended] {
+/* The list starts with what's next, until someone looks back. */
+.day[data-empty],
+:where(.weeks:not([data-past])) .day[data-over],
+:where(.weeks:not([data-past])) .card[data-ended] {
   display: none;
 }
 

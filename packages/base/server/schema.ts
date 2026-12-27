@@ -133,6 +133,8 @@ export const clubSettings = sqliteTable(
     offerMinutes: integer('offer_minutes').notNull().default(60),
     /** Cancelling closer to the start than this still counts toward a member's weekly limit. */
     cancelHours: integer('cancel_hours').notNull().default(24),
+    /** Whether members can look at earlier weeks of the schedule. Staff always can. */
+    showPast: integer('show_past', { mode: 'boolean' }).notNull().default(false),
   },
   t => [check('club_settings_single', sql`${t.id} = 1`)],
 );
@@ -226,6 +228,8 @@ export const booking = sqliteTable(
     cancelledAt: timestamp('cancelled_at'),
     /** Cancelled after the cutoff, so it still counts toward the member's weekly limit. */
     counts: integer({ mode: 'boolean' }).notNull().default(false),
+    /** What they cancelled was a spot, not a place on the waitlist. */
+    gaveUpSpot: integer('gave_up_spot', { mode: 'boolean' }).notNull().default(false),
     /** They were moved off the waitlist after the cutoff, without being asked, so they can cancel at any time. */
     freeCancel: integer('free_cancel', { mode: 'boolean' }).notNull().default(false),
   },

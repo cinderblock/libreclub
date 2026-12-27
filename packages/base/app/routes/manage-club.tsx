@@ -2,6 +2,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   ColorInput,
   Divider,
   FileButton,
@@ -24,14 +25,15 @@ import { brandColors, textOn } from '../brand';
 import { imageUrl, Logo } from '../club-name';
 import { prepareLogo } from '../logo-file';
 import { pageTitle, useClub } from '../root';
+import { capitalize } from '../words';
 import type { Route } from './+types/manage-club';
 
 export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Club settings');
 
 export function loader({ context }: Route.LoaderArgs) {
   requireOwner(context);
-  const { offerMinutes, cancelHours } = context.get(appContext).club;
-  return { offerMinutes, cancelHours };
+  const { offerMinutes, cancelHours, showPast } = context.get(appContext).club;
+  return { offerMinutes, cancelHours, showPast };
 }
 
 const refuse = (problem: string) => data({ problem, saved: undefined }, { status: 400 });
@@ -54,6 +56,7 @@ export async function action({ context, request }: Route.ActionArgs) {
         },
         offerMinutes: form.get('offerMinutes'),
         cancelHours: form.get('cancelHours'),
+        showPast: form.has('showPast'),
       });
       if (!parsed.success) return refuse(parsed.error.issues[0]!.message);
       await saveSettings(db, parsed.data);
@@ -218,7 +221,7 @@ function LogoSection() {
 
 export default function ManageClub({ loaderData }: Route.ComponentProps) {
   const { name, color, words, demo } = useClub();
-  const { offerMinutes, cancelHours } = loaderData;
+  const { offerMinutes, cancelHours, showPast } = loaderData;
   const fetcher = useFetcher<typeof action>();
   const [picked, setPicked] = useState(color);
   // Half-typed colors keep the last preview.
@@ -297,6 +300,16 @@ export default function ManageClub({ loaderData }: Route.ComponentProps) {
             required
             withAsterisk={false}
             readOnly={demo}
+          />
+          <Title order={2} mt="sm">
+            Earlier weeks
+          </Title>
+          <Checkbox
+            label="Members can look at earlier weeks of the schedule"
+            description={`${capitalize(words.host.many)} and owners always can.`}
+            name="showPast"
+            defaultChecked={showPast}
+            disabled={demo}
           />
           <Problem fetcher={fetcher} />
           <Group>
