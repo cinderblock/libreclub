@@ -32,6 +32,9 @@
   align-items: flex-start;
   justify-content: space-between;
   padding: 0.75rem;
+
+  /* Notes and labels reach past it. */
+  overflow: visible;
 }
 
 .about {
@@ -178,14 +181,23 @@
     padding-inline: 0.4rem;
   }
 
-  /* The booking controls fill the narrow column. */
-  .calendar .card [data-spot] > * {
-    max-width: none;
-    text-align: left;
+  /* Room for the icons in the corner. */
+  .calendar .card:has([data-spot]) .about > :first-child {
+    display: block;
+    padding-right: 2.25rem;
   }
 
-  .calendar .card [data-spot] button {
-    width: 100%;
-    padding-inline: 0.25rem;
+  .calendar .card:has([data-two]) .about > :first-child {
+    padding-right: 4rem;
+  }
+
+  @media (pointer: coarse) {
+    .calendar .card:has([data-spot]) .about > :first-child {
+      padding-right: 2.75rem;
+    }
+
+    .calendar .card:has([data-two]) .about > :first-child {
+      padding-right: 5.5rem;
+    }
   }
 }

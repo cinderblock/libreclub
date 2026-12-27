@@ -1,5 +1,5 @@
-import { Badge, Button, Stack, Text, VisuallyHidden } from '@mantine/core';
-import { useState, type SubmitEvent } from 'react';
+import { Badge, Button, Paper, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 import { useFetcher } from 'react-router';
 import styles from './booking.module.css';
 import { guess, isFull, type BookingAnswer, type Mine, type Spots } from './optimistic';
@@ -73,128 +73,199 @@ function Tick() {
   );
 }
 
-/** Where the viewer stands, and any news about it. Kept apart from the button, so the button never moves. */
-export function BookingStatus({ booking }: { booking: Booking }) {
-  const { session, shown, answer, left, pending, confirmed, surprise } = booking;
+/** The safe answer, ready for the keyboard. */
+const takeFocus = (button: HTMLButtonElement | null) => button?.focus({ preventScroll: true });
+
+/** Small news that lies over the page, so nothing under it moves. */
+function Note({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  });
+  return (
+    <Paper withBorder shadow="md" className={styles.note} data-note>
+      {children}
+    </Paper>
+  );
+}
+
+/**
+ * How many spots are left, or where the viewer stands. They share one line, so that booking and cancelling never
+ * change the height of anything.
+ */
+export function Standing({ booking }: { booking: Booking }) {
+  const { session, shown, left, pending, confirmed } = booking;
   const { words } = useClub();
   const news = shown.mine ? standing[shown.mine] : left && gone[left];
   const className = `${styles.fades} ${pending ? styles.pending : confirmed ? styles.confirmed : ''}`;
   return (
     <>
       {shown.hosting && (
-        <Badge mt={4} mr={4} variant="default">
+        <Badge mt={4} variant="default">
           You’re the {words.host.one}
         </Badge>
       )}
-      {shown.mine && (
-        <Badge
-          key={shown.mine}
-          mt={4}
-          variant="light"
-          color={shown.mine === 'booked' ? 'green' : 'yellow'}
-          className={className}
-          leftSection={<Tick />}
-        >
-          {standing[shown.mine]}
-        </Badge>
-      )}
-      {left && (
-        <div className={pending ? undefined : styles.left}>
-          <Badge mt={4} variant="light" color="gray" className={className} leftSection={<Tick />}>
-            {gone[left]}
+      <div className={styles.standing}>
+        {shown.mine && (
+          <Badge
+            key={shown.mine}
+            variant="light"
+            color={shown.mine === 'booked' ? 'green' : 'yellow'}
+            className={className}
+            leftSection={<Tick />}
+          >
+            {standing[shown.mine]}
           </Badge>
-        </div>
-      )}
-      {answer?.problem && (
-        <Text size="sm" c="red" role="alert" mt={4}>
-          {answer.problem}
-        </Text>
-      )}
-      {/* Always on the page, because screen readers only announce changes inside a region they already know. */}
-      <div role="status">
-        {surprise ? (
-          <Text size="sm" mt={4}>
-            {surprises[surprise]}
-          </Text>
-        ) : (
-          confirmed &&
-          news && <VisuallyHidden>{`${news}: ${session.title}, ${session.day}, ${session.start}`}</VisuallyHidden>
+        )}
+        {left && (
+          <div className={pending ? undefined : styles.left}>
+            <Badge variant="light" color="gray" className={className} leftSection={<Tick />}>
+              {gone[left]}
+            </Badge>
+          </div>
+        )}
+        {!shown.mine && !(left && pending) && (
+          <div className={left ? styles.returns : undefined}>
+            <Places session={shown} />
+          </div>
         )}
       </div>
+      {/* Always on the page, because screen readers only announce changes inside a region they already know. */}
+      <VisuallyHidden role="status">
+        {confirmed && news && `${news}: ${session.title}, ${session.day}, ${session.start}`}
+      </VisuallyHidden>
     </>
   );
 }
 
-/** `usedUp` is for a viewer with nothing left in that week. */
+const icons = {
+  book: 'M12 5v14M5 12h14',
+  cancel: 'M6 6l12 12M18 6L6 18',
+  /** An hourglass. */
+  wait: 'M6 3h12M6 21h12M7.5 3v3.5L12 12l4.5-5.5V3M7.5 21v-3.5L12 12l4.5 5.5V21',
+};
+
+function Icon({ of }: { of: keyof typeof icons }) {
+  return (
+    <svg className={styles.icon} width={16} height={16} viewBox="0 0 24 24" aria-hidden>
+      <path d={icons[of]} />
+    </svg>
+  );
+}
+
+/**
+ * Always there while the viewer could have a spot, and always the same size. In the calendar it's an icon, and its
+ * label shows beside it when pointed at. `usedUp` is for a viewer with nothing left in that week.
+ */
 export function BookButton({ booking, usedUp = false }: { booking: Booking; usedUp?: boolean }) {
-  const { fetcher, session, shown, answer, willAsk, pending, onSubmit } = booking;
+  const { fetcher, session, shown, answer, surprise, willAsk, pending, onSubmit } = booking;
   const { words } = useClub();
+  const main = useRef<HTMLButtonElement>(null);
+  if (shown.hosting && !shown.mine) return null;
+
   const full = isFull(shown);
+  const unavailable = usedUp && !shown.mine;
   /** A spot opened too late to be handed out, so the first person waiting to tap takes it. */
   const offered = shown.mine === 'waitlisted' && !full && !usedUp;
-  const label = shown.mine === 'booked' ? 'Cancel' : shown.mine ? 'Leave waitlist' : full ? 'Join waitlist' : 'Book';
-  return (
-    <div style={{ flexShrink: 0 }} data-spot={session.id}>
-      {answer?.ask ? (
-        <fetcher.Form method="post" action="/schedule" onSubmit={onSubmit}>
-          <input type="hidden" name="session" value={session.id} />
-          <input type="hidden" name="sure" value="yes" />
-          <Stack gap="xs" maw={150}>
-            <Text size="sm" role="alert">
-              {answer.ask.counts && `It’s too late to get this ${words.session.one} back, so it still counts. `}
-              {answer.ask.waiting && 'Someone is waiting, so your spot goes to them.'}
-            </Text>
-            <Button type="submit" name="intent" value="cancel" color="red">
-              Yes, cancel
-            </Button>
-            <Button variant="default" onClick={() => fetcher.reset()}>
-              Keep my spot
-            </Button>
-          </Stack>
-        </fetcher.Form>
-      ) : usedUp && !shown.mine && !shown.hosting ? (
-        <Text size="sm" c="dimmed" className={styles.none}>
-          None left that week
+  const label = unavailable
+    ? 'Limit reached'
+    : shown.mine === 'booked'
+      ? 'Cancel'
+      : shown.mine
+        ? 'Leave waitlist'
+        : full
+          ? 'Join waitlist'
+          : 'Book';
+  const spoken = unavailable ? 'Weekly limit reached' : label;
+  const classNames = { root: styles.action, section: styles.section, label: styles.label };
+  const close = () => {
+    fetcher.reset();
+    main.current?.focus();
+  };
+  const note = answer?.ask ? (
+    <fetcher.Form method="post" action="/schedule" onSubmit={onSubmit}>
+      <input type="hidden" name="session" value={session.id} />
+      <input type="hidden" name="sure" value="yes" />
+      <Stack gap="xs">
+        <Text size="sm" role="alert">
+          {answer.ask.counts && `It’s too late to get this ${words.session.one} back, so it still counts. `}
+          {answer.ask.waiting && 'Someone is waiting, so your spot goes to them.'}
         </Text>
-      ) : (
-        (shown.mine || !shown.hosting) && (
-          <fetcher.Form method="post" action="/schedule" onSubmit={onSubmit}>
-            <input type="hidden" name="session" value={session.id} />
-            {offered && (
-              <Button
-                type="submit"
-                name="intent"
-                value="book"
-                mb="xs"
-                display="block"
-                aria-disabled={pending}
-                className={`${styles.fades} ${pending ? styles.pending : ''}`}
-                aria-label={`Take the spot: ${session.title}, ${session.start}`}
-              >
-                Take the spot
-              </Button>
-            )}
+        <Button type="submit" name="intent" value="cancel" color="red">
+          Yes, cancel
+        </Button>
+        <Button variant="default" onClick={close} ref={takeFocus}>
+          Keep my spot
+        </Button>
+      </Stack>
+    </fetcher.Form>
+  ) : answer?.problem || surprise ? (
+    <Stack gap="xs">
+      <Text size="sm" c={answer?.problem ? 'red' : undefined} role="alert">
+        {answer?.problem ?? surprises[surprise!]}
+      </Text>
+      <Button variant="default" onClick={close}>
+        OK
+      </Button>
+    </Stack>
+  ) : null;
+
+  return (
+    <div className={styles.spot} data-spot={session.id} data-two={offered || undefined}>
+      <fetcher.Form method="post" action="/schedule" onSubmit={onSubmit} className={styles.actions}>
+        <input type="hidden" name="session" value={session.id} />
+        {offered && (
+          <span className={styles.slot}>
             <Button
               type="submit"
               name="intent"
-              value={shown.mine ? 'cancel' : 'book'}
-              variant={shown.mine ? 'default' : full ? 'light' : 'filled'}
-              loading={willAsk}
-              // Not `disabled`, which would drop the keyboard's place on the page.
+              value="book"
               aria-disabled={pending}
+              classNames={classNames}
               className={`${styles.fades} ${pending ? styles.pending : ''}`}
-              aria-label={`${label}: ${session.title}, ${session.start}`}
+              data-action="book"
+              aria-label={`Take the spot: ${session.title}, ${session.start}`}
+              leftSection={<Icon of="book" />}
             >
-              {label}
+              Take the spot
             </Button>
-          </fetcher.Form>
-        )
-      )}
+            <span className={styles.tip} aria-hidden>
+              Take the spot
+            </span>
+          </span>
+        )}
+        <span className={styles.slot}>
+          <Button
+            ref={main}
+            // It stays in place without doing anything, so the keyboard's place on the page isn't lost.
+            type={unavailable ? 'button' : 'submit'}
+            name="intent"
+            value={shown.mine ? 'cancel' : 'book'}
+            variant={shown.mine || unavailable ? 'default' : full ? 'light' : 'filled'}
+            loading={willAsk}
+            aria-disabled={pending || unavailable}
+            classNames={classNames}
+            className={`${styles.fades} ${pending ? styles.pending : ''}`}
+            data-action={unavailable ? 'none' : shown.mine ? 'cancel' : full ? 'wait' : 'book'}
+            aria-label={`${spoken}: ${session.title}, ${session.start}`}
+            leftSection={<Icon of={shown.mine ? 'cancel' : full ? 'wait' : 'book'} />}
+          >
+            {label}
+          </Button>
+          <span className={styles.tip} aria-hidden>
+            {spoken}
+          </span>
+        </span>
+      </fetcher.Form>
+      {note && <Note onClose={close}>{note}</Note>}
     </div>
   );
 }
 
-export function Places({ session }: { session: Spots }) {
+function Places({ session }: { session: Spots }) {
   const left = Math.max(0, session.capacity - session.booked);
   return (
     <Text size="sm" c="dimmed">

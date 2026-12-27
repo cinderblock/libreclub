@@ -173,6 +173,11 @@ test('members book, wait, and move up when a spot opens', async ({ browser }) =>
   // Ben is waiting, so giving up the spot asks first, even though Ana's page is from before he joined.
   await ana.getByRole('button', { name: /^Cancel: Noon/ }).click();
   await expect(ana.getByText('Someone is waiting, so your spot goes to them.')).toBeVisible();
+  await shot(ana, 'cancel-asks');
+  await ana.keyboard.press('Escape');
+  await expect(ana.getByText('Someone is waiting, so your spot goes to them.')).toHaveCount(0);
+  await ana.waitForTimeout(700); // A tap right after another is ignored.
+  await ana.getByRole('button', { name: /^Cancel: Noon/ }).click();
   await expect(ana.getByText('You’re booked', { exact: true })).toBeVisible();
   await ana.getByRole('button', { name: 'Yes, cancel' }).click();
   await expect(ana.getByText('You’re booked', { exact: true })).toHaveCount(0);

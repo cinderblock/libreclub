@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: path.join(import.meta.dirname, `.run/demo/${name}.png`), fullPage: true });
@@ -145,6 +145,53 @@ test('on a wide screen the schedule is a calendar that keeps going, and the brow
   await context.close();
 });
 
+/** Every card's height, to show that nothing moved. */
+const heights = (days: Locator) =>
+  days
+    .locator('.mantine-Card-root')
+    .evaluateAll(all => all.map(card => Math.round(card.getBoundingClientRect().height)));
+
+test('in the calendar, booking changes icons and moves nothing', async ({ browser, baseURL }) => {
+  test.slow();
+  const desktop = { isMobile: false, hasTouch: false, deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } };
+  for (const width of [1440, 1152]) {
+    const context = await browser.newContext({ baseURL, ...desktop, viewport: { width, height: 900 } });
+    const page = await context.newPage();
+    await lookAround(page, 'a member');
+    await page.goto('/schedule?weeks=4');
+    await page.waitForLoadState('networkidle');
+    const week = await page.locator('[data-week]').nth(2).getAttribute('data-week');
+    const inIt = page.locator(`[data-counts-in="${week}"]`);
+    const open = inIt.getByRole('button', { name: /^Book:/ });
+    const before = await heights(inIt);
+    for (const booked of [1, 2, 3]) {
+      await open.first().click();
+      await expect(inIt.getByText('You’re booked', { exact: true })).toHaveCount(booked);
+      expect(await heights(inIt)).toEqual(before);
+      await page.waitForLoadState('networkidle');
+    }
+    // With none left, the others stay where they are, but do nothing, and only show when pointed at.
+    const none = inIt.getByRole('button', { name: /^Weekly limit reached:/ }).first();
+    await expect(none).toHaveAttribute('aria-disabled', 'true');
+    await expect(none).toHaveCSS('opacity', '0');
+    await none.hover();
+    await expect(none).toHaveCSS('opacity', '1');
+    await expect(none.locator('+ span')).toBeVisible();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(import.meta.dirname, `.run/demo/demo-calendar-used-${width}.png`) });
+    await none.click({ force: true });
+    expect(await heights(inIt)).toEqual(before);
+    const cancel = inIt.getByRole('button', { name: /^Cancel:/ });
+    for (const booked of [2, 1, 0]) {
+      await cancel.first().click();
+      await expect(inIt.getByText('You’re booked', { exact: true })).toHaveCount(booked);
+      expect(await heights(inIt)).toEqual(before);
+      await page.waitForLoadState('networkidle');
+    }
+    await context.close();
+  }
+});
+
 async function lookAround(page: Page, as: string) {
   await page.goto('/sign-in');
   await page.getByRole('button', { name: `Look around as ${as}` }).click();
@@ -244,6 +291,7 @@ test('the week counts down and back up, with a dot carried to the session and ba
   /** Only that week, because an earlier test may have booked something in this one. */
   const inIt = page.locator(`[data-counts-in="${await later.getAttribute('data-week')}"]`);
   const open = inIt.getByRole('button', { name: /^Book:/ });
+  const before = await heights(inIt);
   const answer = await holdBookings(page);
   for (const left of [2, 1, 0]) {
     await moved(page);
@@ -257,7 +305,9 @@ test('the week counts down and back up, with a dot carried to the session and ba
     await page.waitForLoadState('networkidle');
   }
   await expect(open).toHaveCount(0);
-  await expect(page.getByText('None left that week').first()).toBeVisible();
+  await expect(inIt.getByRole('button', { name: /^Weekly limit reached:/ }).first()).toBeVisible();
+  // The end of the week may have loaded since.
+  expect((await heights(inIt)).slice(0, before.length)).toEqual(before);
   await shot(page, 'demo-week-used');
 
   for (const left of [1, 2, 3]) {

@@ -8,7 +8,7 @@ import { tellMinimum, tellMoved } from '../../server/notify';
 import { clubToday, DAYS_AHEAD, planned } from '../../server/schedule';
 import { sessionTime, zoneName } from '../../server/time';
 import { isStaff, viewerContext } from '../../server/viewer';
-import { BookButton, BookingStatus, Places, useBooking } from '../booking';
+import { BookButton, Standing, useBooking } from '../booking';
 import type { BookingAnswer } from '../optimistic';
 import { pageTitle, useClub } from '../root';
 import { CancelBy, CancelRule, useWeeks, WeekBar, WeekCounter, WeekHeading, type ShownWeek } from '../week';
@@ -310,11 +310,8 @@ function SessionCard({ session, usedUp }: { session: Listed; usedUp: boolean }) 
           {session.title}
         </Anchor>
         <Times start={session.start} end={session.end} host={session.host} />
-        {open && <Places session={booking.shown} />}
-        {open && !session.started && !session.hosting && !usedUp && !booking.answer?.ask && (
-          <CancelBy session={booking.shown} />
-        )}
-        {open && <BookingStatus booking={booking} />}
+        {open && <Standing booking={booking} />}
+        {open && !session.started && !session.hosting && <CancelBy session={booking.shown} roomy />}
         {scheduled && session.ended && session.mine === 'booked' && (
           <Text size="sm" c="dimmed">
             You had a spot
@@ -356,6 +353,7 @@ function DaySection({ day, column, shown }: { day: Day; column: number; shown: S
       data-when={day.when}
       data-over={isOver(day) || undefined}
       data-counts-in={shown?.first}
+      data-first={column === 1 || undefined}
     >
       <Title order={3} size="h4" className={styles.date} aria-current={day.when === 'today' ? 'date' : undefined}>
         <span className={styles.long}>{day.long}</span>
@@ -404,7 +402,10 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
   }
 
   return (
-    <Stack className={`${styles.page} ${view === 'calendar' ? styles.calendar : ''}`}>
+    <Stack
+      className={`${styles.page} ${view === 'calendar' ? styles.calendar : ''}`}
+      data-compact={view === 'calendar' || undefined}
+    >
       <Group justify="space-between" align="flex-end">
         <div>
           <Title order={1}>Schedule</Title>

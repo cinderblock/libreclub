@@ -22,7 +22,7 @@ import { tellCancelled, tellFeedback, tellMoved } from '../../server/notify';
 import { FEEDBACK_DAYS, feedbackSchema, giveFeedback } from '../../server/reports';
 import { sessionTime, zoneName } from '../../server/time';
 import { isStaff, requireStaff, viewerContext } from '../../server/viewer';
-import { BookButton, BookingStatus, Places, useBooking } from '../booking';
+import { BookButton, Standing, useBooking } from '../booking';
 import { ListMotion } from '../list-motion';
 import { peopleAfter, type Person } from '../optimistic';
 import { pageTitle, useClub } from '../root';
@@ -297,14 +297,13 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
               {capitalize(words.host.one)}: {unbroken(session.host)}
             </Text>
           )}
-          {session.status === 'scheduled' && <Places session={booking.shown} />}
+          {session.status === 'scheduled' && <Standing booking={booking} />}
           {staff && open && session.minimum && (
             <Text size="sm" c="dimmed">
               Needs {session.minimum} to run
             </Text>
           )}
-          {week && !booking.answer?.ask && <CancelBy session={booking.shown} />}
-          {session.status === 'scheduled' && <BookingStatus booking={booking} />}
+          {week && <CancelBy session={booking.shown} />}
         </div>
         {open && <BookButton booking={booking} usedUp={week?.left === 0 && !week.costs.get(session.id)} />}
       </Group>

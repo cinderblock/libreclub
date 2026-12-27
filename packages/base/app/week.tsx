@@ -240,8 +240,11 @@ export function CancelRule({ hours }: { hours: number }) {
   );
 }
 
-/** When this session can still be cancelled and given back. Nothing for members without a weekly limit. */
-export function CancelBy({ session }: { session: Weekly }) {
+/**
+ * When this session can still be cancelled and given back. Nothing for members without a weekly limit. With `roomy`,
+ * it's as tall as the longest of these, so that booking doesn't move what's below.
+ */
+export function CancelBy({ session, roomy }: { session: Weekly; roomy?: boolean }) {
   if (!session.week) return null;
   const { mine, late, counted, cancelBy } = session;
   // Waiting doesn't count, and whoever is moved up this late can still cancel.
@@ -256,7 +259,7 @@ export function CancelBy({ session }: { session: Weekly }) {
         : cancelBy && `Cancel by ${cancelBy.split(', ').map(unbroken).join(', ')}`;
   if (!text) return null;
   return (
-    <Text size="sm" c={late || counted ? undefined : 'dimmed'}>
+    <Text size="sm" c={late || counted ? undefined : 'dimmed'} className={roomy ? styles.roomy : undefined}>
       {text}
     </Text>
   );

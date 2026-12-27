@@ -10,6 +10,7 @@ Cameron's three requests (2026-12-25): coaches can't join a class they're teachi
 - **A host who already has a place keeps it until they cancel it.** Nothing in the app creates one now. When editing a series can change its host, the same batch has to drop the new host's place.
 - **The guess** lives in `app/optimistic.ts`, as plain functions. A test runs them against the real booking code, so the two can't drift apart.
 - **When someone is waiting, cancelling isn't guessed.** The server is about to ask first, so the button shows that it's working.
+- **Nothing moves (Cameron, 2026-12-26).** The button is always there, one size, and disabled when there's nothing left in the week. In the calendar it's an icon: each shows faintly until the card is pointed at, and a disabled one shows only then. On touch they always show. Where the viewer stands takes the place of the spots left, on one line. Questions and problems open over the page.
 - **Confirmation:** the badge appears at once, faded, with an empty ring. When the server agrees, a check mark draws itself. After cancelling, a gray badge does the same and then goes away.
 - **A second tap within 0.6 seconds is ignored,** because the button's label has just changed from Book to Cancel under the finger.
 - **A lost connection** takes the guess back and says so. The page also skips reloading its data, which would fail and replace it with an error.
