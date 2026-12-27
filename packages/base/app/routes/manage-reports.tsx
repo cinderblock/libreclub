@@ -107,7 +107,10 @@ export default function ManageReports({ loaderData }: Route.ComponentProps) {
       </Title>
       {problems.length === 0 && (
         <Text>
-          Nothing reported. <Anchor href="/report">Report a problem</Anchor>
+          Nothing reported.{' '}
+          <Anchor component={Link} to="/report">
+            Report a problem
+          </Anchor>
         </Text>
       )}
       {problems.map(problem => (

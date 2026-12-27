@@ -236,8 +236,8 @@ test('a member turns on notifications, and chooses which to get', async () => {
     await route.fulfill({ json: { ok: true } });
   });
   await ana.goto('/me');
-  await ana.getByRole('button', { name: 'Turn on notifications' }).click();
-  await expect(ana.getByText('Notifications are on for this device.')).toBeVisible();
+  await ana.getByRole('button', { name: 'Turn on push notifications' }).click();
+  await expect(ana.getByText('Push notifications are on for this device.')).toBeVisible();
   expect(sent[0]!.get('intent')).toBe('add');
   expect(sent[0]!.get('subscription')).toContain('web.push.apple.com');
 

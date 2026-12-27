@@ -73,6 +73,13 @@ export const formatWeight = (grams: number, unit: Unit) => `${number(inUnit(gram
 /** An estimate, so no more exact than it deserves. */
 export const formatEstimate = (grams: number, unit: Unit) => `${number(Math.round(grams / GRAMS[unit]))}\u00a0${unit}`;
 
+/** What a set of several reps equals for one rep, which is how lifts are ranked. Missing when there's nothing to estimate. */
+export const estimate = ({ measure, grams, reps }: Performance, unit: Unit) =>
+  measure === 'load' && reps! > 1 ? `About ${formatEstimate(oneRepMax(grams!, reps!), unit)}\u00a0×\u00a01` : undefined;
+
+/** Goes wherever `estimate` is shown. */
+export const estimateNote = 'Sets of different sizes are ranked by about what they’d equal for 1 rep.';
+
 export function format(done: Performance, unit: Unit): string {
   switch (done.measure) {
     case 'load':

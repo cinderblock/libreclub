@@ -86,11 +86,11 @@ export async function tellMoved(app: Sender, sessionId: number, { promoted, offe
   await tell(app, offered, {
     kind: 'offered',
     title: `Spot open: ${title}`,
-    body: `${when}. The first person to take it gets it.`,
+    body: `${when}. Tap to see it. The first person to book gets it.`,
     path,
     email: {
       subject: `Spot open: ${title}, ${when}`,
-      text: `A spot just opened up in ${title} at ${app.club.name} on ${when}. It starts soon, so the first person to take it gets it:\n${url}`,
+      text: `A spot just opened up in ${title} at ${app.club.name} on ${when}. It starts soon, so the first person to book gets it:\n${url}`,
     },
   });
 }
@@ -185,8 +185,8 @@ export async function tellProblem(app: Sender, from: Person, text: string) {
 export async function tellFixed(app: Sender, memberId: string, text: string) {
   await tell(app, [memberId], {
     kind: 'fixed',
-    title: 'Fixed. Thanks for telling us!',
-    body: `You reported: ${text}`,
+    title: 'The problem you reported is fixed',
+    body: `Thanks for telling us! You wrote: ${text}`,
     path: '/report',
     email: {
       subject: `Fixed at ${app.club.name}. Thanks for telling us!`,

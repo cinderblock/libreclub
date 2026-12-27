@@ -6,7 +6,7 @@ import { Anchor, Card, Group, Stack, Text, TextInput, Title } from '@mantine/cor
 import { useState } from 'react';
 import { Link, useLoaderData, type LoaderFunctionArgs, type MetaFunction } from 'react-router';
 import { bestFirst, profile, resultColumns, toResult, type Result } from '../server/results';
-import { format, formatEstimate, oneRepMax } from '../server/scoring';
+import { estimate, estimateNote, format } from '../server/scoring';
 import { shortDate } from './day';
 
 export const meta: MetaFunction = ({ matches }) => pageTitle(matches, 'My records');
@@ -37,10 +37,13 @@ export async function loader({ context }: LoaderFunctionArgs) {
     exercises: exercises.results.map(({ id, name }) => {
       const result = bests.get(id);
       if (!result) return { id, name, best: undefined };
-      const { measure, grams, reps, scaled, localDate } = result;
-      const about =
-        measure === 'load' && reps! > 1 ? `Max about ${formatEstimate(oneRepMax(grams!, reps!), unit)}` : undefined;
-      const best = { text: format(result, unit), about, scaled, date: shortDate(localDate, today) };
+      const { scaled, localDate } = result;
+      const best = {
+        text: format(result, unit),
+        about: estimate(result, unit),
+        scaled,
+        date: shortDate(localDate, today),
+      };
       return { id, name, best };
     }),
   };
@@ -103,6 +106,11 @@ export default function Records() {
       {exercises.length === 0 && <Text>There’s nothing to log yet.</Text>}
       {exercises.length > 0 && found.length === 0 && <Text role="status">Nothing called that.</Text>}
       <List title="My bests" rows={found.filter(row => row.best)} />
+      {found.some(row => row.best?.about) && (
+        <Text size="sm" c="dimmed">
+          {estimateNote}
+        </Text>
+      )}
       <List title="Not logged yet" rows={found.filter(row => !row.best)} />
     </Stack>
   );

@@ -90,6 +90,8 @@ const darkerText: CSSVariablesResolver = theme => {
     },
     dark: {
       ...brand.dark,
+      // Mantine's is nearly white, so "Remove" would look like any other button.
+      '--mantine-color-red-light-color': 'var(--mantine-color-red-4)',
       '--mantine-color-dimmed': '#a6a7ab',
       '--mantine-color-error': 'var(--mantine-color-red-4)',
     },

@@ -4,7 +4,7 @@ export const noticeKinds = {
   offered: { for: 'member', email: true },
   cancelled: { for: 'member', email: true },
   reminder: { for: 'member', email: false },
-  fixed: { for: 'member', email: false },
+  fixed: { for: 'member', email: true },
   minimum: { for: 'staff', email: false },
   feedback: { for: 'staff', email: true },
   problem: { for: 'owner', email: true },

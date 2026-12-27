@@ -41,7 +41,7 @@ bun run --cwd packages/base db:migrate:local
 bun run dev
 ```
 
-Open http://localhost:5290 and sign in as `OWNER_EMAIL`. Emails aren't sent in development: the terminal shows the path of a file with each one. Set `MODULES=gym` when you run both commands to include the gym module. The server also listens on your network, but passkeys and notifications only work on `localhost` or over HTTPS.
+Open http://localhost:5290 and sign in as `OWNER_EMAIL`. Emails aren't sent in development: the terminal shows the path of a file with each one. To include the gym module, set `MODULES=gym` for both `db:migrate:local` and `dev`. The server also listens on your network, but passkeys and notifications only work on `localhost` or over HTTPS.
 
 ### Demo mode
 

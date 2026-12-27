@@ -173,7 +173,7 @@ export default function ManageExercises() {
       <Title order={2} size="h3" mt="md">
         Add an exercise
       </Title>
-      {fetcher.data?.added && <Alert role="status">{fetcher.data.added.name} is added.</Alert>}
+      {fetcher.data?.added && <Alert role="status">Added {fetcher.data.added.name}.</Alert>}
       <fetcher.Form method="post" key={formKey}>
         <Stack align="flex-start">
           <Words />

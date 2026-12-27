@@ -16,7 +16,7 @@ import {
 } from 'react-router';
 import { readId } from '../server/plan';
 import { partsOn, profile, setSharing, standings, type Standing } from '../server/results';
-import { format, formatEstimate, oneRepMax, type Unit } from '../server/scoring';
+import { estimate, estimateNote, format, type Unit } from '../server/scoring';
 import { dayLabels, DayPicker } from './day';
 import { dateFrom, deleteResult, saveResult, type LogAnswer } from './log';
 import { LogMessage, ResultForm } from './result-form';
@@ -69,7 +69,16 @@ export async function action({ context, request }: ActionFunctionArgs) {
 
 type LoadedPart = ReturnType<typeof useLoaderData<typeof loader>>['parts'][number];
 
+/** Who sees a member's result, which depends on their sharing switch. */
+function useAudience(shared: boolean) {
+  const { words } = useClub();
+  return shared
+    ? 'Other members see your result and note, with your name.'
+    : `Only you, ${words.host.many}, and owners see your result and note.`;
+}
+
 function Leaderboard({ results, hidden, unit }: { results: Standing[]; hidden: number; unit: Unit }) {
+  const audience = useAudience(false);
   if (!results.length && !hidden) return null;
   // Equal results share a place. The ones that are hidden aren't counted, or places would give them away.
   const place = (row: Standing) =>
@@ -91,17 +100,22 @@ function Leaderboard({ results, hidden, unit }: { results: Standing[]; hidden: n
                   {row.note}
                 </Text>
               )}
-              {row.hidden && !row.mine && (
+              {row.hidden && (
                 <Badge variant="light" color="gray">
                   Private
                 </Badge>
               )}
+              {row.hidden && row.mine && (
+                <Text size="sm" c="dimmed">
+                  {audience}
+                </Text>
+              )}
             </div>
             <div style={{ textAlign: 'right', flexShrink: 0 }}>
               <Text>{format(row, unit)}</Text>
-              {row.measure === 'load' && row.reps! > 1 && (
+              {estimate(row, unit) && (
                 <Text size="sm" c="dimmed">
-                  Max about {formatEstimate(oneRepMax(row.grams!, row.reps!), unit)}
+                  {estimate(row, unit)}
                 </Text>
               )}
               {row.scaled && (
@@ -113,6 +127,11 @@ function Leaderboard({ results, hidden, unit }: { results: Standing[]; hidden: n
           </Group>
         ))}
       </Stack>
+      {results.some(row => estimate(row, unit)) && (
+        <Text size="sm" c="dimmed" mt="xs">
+          {estimateNote}
+        </Text>
+      )}
       {hidden > 0 && (
         <Text size="sm" c="dimmed" mt="xs">
           {hidden} more {hidden === 1 ? 'person keeps their result' : 'people keep their results'} private.
@@ -122,14 +141,19 @@ function Leaderboard({ results, hidden, unit }: { results: Standing[]; hidden: n
   );
 }
 
-function PartCard({ part, unit, future }: { part: LoadedPart; unit: Unit; future: boolean }) {
+function PartCard({ part, unit, future, shared }: { part: LoadedPart; unit: Unit; future: boolean; shared: boolean }) {
   const fetcher = useFetcher<LogAnswer>();
   const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const audience = useAudience(shared);
   // Closes the form once what it sent is saved.
   const [seen, setSeen] = useState(fetcher.data);
   if (fetcher.data !== seen) {
     setSeen(fetcher.data);
-    if (fetcher.data && !fetcher.data.problem) setOpen(false);
+    if (fetcher.data && !fetcher.data.problem) {
+      setOpen(false);
+      setRemoving(false);
+    }
   }
   const mine = part.results.find(row => row.mine);
   return (
@@ -164,23 +188,34 @@ function PartCard({ part, unit, future }: { part: LoadedPart; unit: Unit; future
             {mine ? 'Change my result' : 'Log my result'}
           </Button>
         )}
-        {part.measure && open && (
+        {open && mine && removing && (
+          <fetcher.Form method="post">
+            <input type="hidden" name="id" value={mine.id} />
+            <Text>Remove your result, {format(mine, unit)}?</Text>
+            <Group mt="xs">
+              <Button type="submit" name="intent" value="remove" color="red" loading={fetcher.state !== 'idle'}>
+                Yes, remove it
+              </Button>
+              <Button variant="default" onClick={() => setRemoving(false)}>
+                Keep it
+              </Button>
+            </Group>
+          </fetcher.Form>
+        )}
+        {part.measure && open && !removing && (
           <ResultForm
             fetcher={fetcher}
             measure={part.measure}
             unit={unit}
             mine={mine}
+            audience={audience}
             buttons={
               <>
                 <Button variant="default" onClick={() => setOpen(false)}>
                   Never mind
                 </Button>
                 {mine && (
-                  <Button
-                    variant="light"
-                    color="red"
-                    onClick={() => void fetcher.submit({ intent: 'remove', id: mine.id }, { method: 'post' })}
-                  >
+                  <Button variant="subtle" color="red" ml="auto" onClick={() => setRemoving(true)}>
                     Remove
                   </Button>
                 )}
@@ -216,17 +251,17 @@ export default function Workouts() {
   const { day, parts, unit, shareResults, staff } = useLoaderData<typeof loader>();
   return (
     <Stack>
-      <Group justify="space-between" align="baseline">
-        <Title order={1}>{day.date === day.today ? 'Today’s workout' : 'Workout'}</Title>
+      <Title order={1}>{day.date === day.today ? 'Today’s workout' : 'Workout'}</Title>
+      <Group justify="space-between" align="baseline" gap="xs">
+        <Text>{day.label}</Text>
         <Anchor component={Link} to="/workouts/records">
           My records
         </Anchor>
       </Group>
-      <Text>{day.label}</Text>
       <DayPicker path="/workouts" day={day} />
       {parts.length === 0 && <Text>Nothing is planned for this day{day.date >= day.today && ' yet'}.</Text>}
       {parts.map(part => (
-        <PartCard key={part.id} part={part} unit={unit} future={day.date > day.today} />
+        <PartCard key={part.id} part={part} unit={unit} future={day.date > day.today} shared={shareResults} />
       ))}
       {staff && (
         <Anchor component={Link} to={`/manage/workouts?date=${day.date}`}>

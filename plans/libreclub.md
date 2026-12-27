@@ -89,6 +89,8 @@ Cameron's request (2026-12-26): members often get a number of sessions a week, a
 - [x] Hosts can't book their own session, instant booking updates, and list animation (`plans/booking-feedback.md`)
 - [x] Setup and update guide (`docs/setup.md`) and a deploy command for clubs (`packages/base/deploy.ts`)
 - [ ] Follow the guide on a clean Cloudflare account. So far only `bun run deploy --dry-run` has run.
+- [ ] Try notifications on a real iPhone: install, permission, and a push
+- [x] Gemini 4 Neon review of notifications, workouts, and the setup guide. Not taken: rounding converted weights to one decimal, because it would show some typed weights wrong, such as 133.25 lb.
 - [x] Club settings: name, logo, color, and words
 - [ ] Club website (see above)
 - [ ] Show the logo in emails, which are plain text today

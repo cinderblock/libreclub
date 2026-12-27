@@ -265,7 +265,15 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
           <Title order={2} size="h4">
             Profile and privacy
           </Title>
-          <TextInput label="Name" name="name" autoComplete="name" defaultValue={viewer.name} required maxLength={80} />
+          <TextInput
+            label="Name"
+            name="name"
+            autoComplete="name"
+            defaultValue={viewer.name}
+            required
+            withAsterisk={false}
+            maxLength={80}
+          />
           <Text size="sm">Signed in as {viewer.email}</Text>
           <Switch
             name="showOnLists"

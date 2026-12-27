@@ -6,8 +6,8 @@ import { problemSchema, reportProblem } from '../../server/reports';
 import type { ReportTopic } from '../../server/schema';
 import { viewerContext } from '../../server/viewer';
 import { useFormKey } from '../form-key';
-import { pageTitle } from '../root';
-import { reportTopicNames } from '../words';
+import { pageTitle, useClub } from '../root';
+import { capitalize, reportTopicNames } from '../words';
 import type { Route } from './+types/report';
 
 export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Report a problem');
@@ -45,10 +45,14 @@ export async function action({ context, request }: Route.ActionArgs) {
 export default function Report({ loaderData, actionData }: Route.ComponentProps) {
   const formKey = useFormKey(actionData?.sent);
   const busy = useNavigation().state !== 'idle';
+  const { words } = useClub();
   return (
     <Stack>
       <Title order={1}>Report a problem</Title>
-      <Text>Something leaking, broken, dirty, or run out? The owners get it right away, with your name.</Text>
+      <Text>
+        Is something leaking, broken, dirty, or used up? The owners hear about it right away.{' '}
+        {capitalize(words.host.many)} can see it too, with your name.
+      </Text>
       {actionData?.problem && (
         <Alert color="red" role="alert">
           {actionData.problem}

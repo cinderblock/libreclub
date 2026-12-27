@@ -25,7 +25,7 @@ const missing = names.filter(name => !process.env[name]);
 if (missing.length) stop(`club.env has no ${missing.join(', ')}.`);
 
 const { PUBLIC_ORIGIN = '', CLUB = '', BETTER_AUTH_SECRET = '' } = process.env;
-if (BETTER_AUTH_SECRET.length < 32) stop('BETTER_AUTH_SECRET is too short. Make one with: openssl rand -base64 32');
+if (BETTER_AUTH_SECRET.length < 32) stop('BETTER_AUTH_SECRET is too short. club.env.example says how to make one.');
 if (
   !URL.canParse(PUBLIC_ORIGIN) ||
   new URL(PUBLIC_ORIGIN).origin !== PUBLIC_ORIGIN ||

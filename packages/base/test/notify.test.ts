@@ -228,7 +228,7 @@ describe('reports', () => {
     expect(fixed).toEqual({ memberId: 'c', text: 'Leaky faucet' });
     expect(await markFixed(db, id!, NOW)).toBeNull();
     await tellFixed(app, fixed!.memberId, fixed!.text);
-    expect(pushes).toMatchObject([{ to: 'c', body: 'You reported: Leaky faucet' }]);
+    expect(pushes).toMatchObject([{ to: 'c', body: 'Thanks for telling us! You wrote: Leaky faucet' }]);
   });
 });
 

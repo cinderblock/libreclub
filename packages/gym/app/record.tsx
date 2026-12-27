@@ -16,7 +16,7 @@ import {
 import { z } from 'zod';
 import { readId } from '../server/plan';
 import { beats, heaviestSets, history, profile, recordIds, type Exercise } from '../server/results';
-import { ESTIMATE_REPS, format, formatEstimate, formatWeight, oneRepMax, type Unit } from '../server/scoring';
+import { estimate, ESTIMATE_REPS, format, formatEstimate, formatWeight, oneRepMax, type Unit } from '../server/scoring';
 import { shortDate } from './day';
 import { deleteResult, saveResult, type LogAnswer } from './log';
 import { LogMessage, ResultForm } from './result-form';
@@ -34,12 +34,13 @@ export async function loader({ context, params }: LoaderFunctionArgs) {
   if (!exercise) throw data(null, { status: 404 });
   const today = clubToday(club.timeZone, new Date());
   const [results, { unit }] = await Promise.all([history(d1, viewer.id, exercise.id), profile(d1, viewer.id)]);
-  const records = new Set(recordIds(results));
+  const records = recordIds(results);
+  const state = (id: number) => (id === records.at(-1) ? 'now' : records.includes(id) ? 'then' : undefined);
   return {
     exercise,
     unit,
     today,
-    results: results.map(row => ({ ...row, date: shortDate(row.localDate, today), record: records.has(row.id) })),
+    results: results.map(row => ({ ...row, date: shortDate(row.localDate, today), record: state(row.id) })),
   };
 }
 
@@ -111,6 +112,7 @@ function HistoryRow({ result, unit }: { result: LoadedResult; unit: Unit }) {
   const fetcher = useFetcher();
   const [removing, setRemoving] = useState(false);
   const text = format(result, unit);
+  const about = estimate(result, unit);
   if (fetcher.formData) return null;
   return (
     <Card withBorder padding="sm" component="li">
@@ -119,14 +121,15 @@ function HistoryRow({ result, unit }: { result: LoadedResult; unit: Unit }) {
           <Group gap="xs">
             <Text fw={600}>{text}</Text>
             {result.record && (
-              <Badge variant="light" color="green">
-                Personal record
+              <Badge variant="light" color={result.record === 'now' ? 'green' : 'gray'}>
+                {result.record === 'now' ? 'Personal record' : 'Best at the time'}
               </Badge>
             )}
           </Group>
           <Text size="sm" c="dimmed">
             {result.date}
             {result.scaled && ' · Scaled'}
+            {about && ` · ${about}`}
           </Text>
           {result.note && <Text size="sm">{result.note}</Text>}
         </div>

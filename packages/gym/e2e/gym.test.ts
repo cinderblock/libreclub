@@ -27,6 +27,8 @@ test('a member logs a result, compares it, and beats a record', async ({ page })
   const strength = page.getByRole('region', { name: 'Strength' });
   await expect(strength.getByText('You', { exact: false }).first()).toBeVisible();
   await expect(strength.getByText(/keeps? their results? private/)).toBeVisible();
+  // Their own is on the board before they share it, so it says who sees it.
+  await expect(strength.getByText('Only you, coaches, and owners see your result and note.')).toBeVisible();
   await shot(page, 'gym-day');
   await strength.getByRole('button', { name: /^Change my result/ }).click();
   await strength.getByLabel('Weight').fill('500');
@@ -35,7 +37,7 @@ test('a member logs a result, compares it, and beats a record', async ({ page })
   await strength.getByRole('button', { name: 'Save' }).click();
   await expect(strength.getByText('That’s a new personal record!')).toBeVisible();
   await expect(strength.getByText('1. You')).toBeVisible();
-  await expect(strength.getByText('Max about 583')).toBeVisible();
+  await expect(strength.getByText(/About 583\slb/)).toBeVisible();
 
   const saved = page.waitForResponse(response => response.request().method() === 'POST');
   await page.getByRole('switch', { name: 'Show my results to other members' }).click();
@@ -85,6 +87,15 @@ test('a timed workout takes a time, or how far someone got', async ({ page }) =>
   await shot(page, 'gym-time');
   await part.getByRole('button', { name: 'Save' }).click();
   await expect(part.getByText('Out of time, 90')).toBeVisible();
+
+  await change.click();
+  await part.getByRole('button', { name: 'Remove' }).click();
+  await shot(page, 'gym-remove');
+  await part.getByRole('button', { name: 'Keep it' }).click();
+  await part.getByRole('button', { name: 'Remove' }).click();
+  await part.getByRole('button', { name: 'Yes, remove it' }).click();
+  await expect(part.getByRole('button', { name: /^Log my result/ })).toBeVisible();
+  await expect(part.getByText('Out of time, 90')).toHaveCount(0);
 });
 
 test('staff write a workout, and members can’t', async ({ page }) => {
@@ -100,7 +111,7 @@ test('staff write a workout, and members can’t', async ({ page }) => {
   await page.getByLabel('Name').fill('Bench Press');
   await page.getByText('Weight', { exact: true }).last().click();
   await page.getByRole('button', { name: 'Add' }).click();
-  await expect(page.getByText('Bench Press is added.')).toBeVisible();
+  await expect(page.getByText('Added Bench Press.')).toBeVisible();
   await shot(page, 'gym-exercises');
 
   const later = club.add({ days: 40 });

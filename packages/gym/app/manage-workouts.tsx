@@ -104,7 +104,7 @@ function PartForm({
         />
         <Select
           label="What members log"
-          description="Pick an exercise to add it to their records, or anything else to rank just this day."
+          description="Pick an exercise to save results to members’ records, or a kind of score to rank just this day."
           name="scoring"
           searchable
           allowDeselect={false}

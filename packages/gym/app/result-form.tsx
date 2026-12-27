@@ -26,7 +26,7 @@ function Fields({ measure, unit, mine }: { measure: Measure; unit: Unit; mine?: 
   switch (measure) {
     case 'load':
       return (
-        <Group align="flex-end">
+        <Group align="flex-end" gap="xs">
           <NumberInput
             label="Weight"
             name="weight"
@@ -35,12 +35,12 @@ function Fields({ measure, unit, mine }: { measure: Measure; unit: Unit; mine?: 
             allowNegative={false}
             decimalScale={2}
             hideControls
-            w={110}
+            w={84}
             defaultValue={mine && inUnit(mine.grams!, unit)}
           />
           <Input.Wrapper labelElement="div" role="radiogroup" aria-label="Unit">
             <Chip.Group defaultValue={unit}>
-              <Group gap="xs" h={36}>
+              <Group gap={6} h={36}>
                 {units.map(each => (
                   <Chip key={each} name="unit" value={each}>
                     {each}
@@ -55,6 +55,7 @@ function Fields({ measure, unit, mine }: { measure: Measure; unit: Unit; mine?: 
             required
             withAsterisk={false}
             {...whole}
+            w={64}
             defaultValue={mine?.reps ?? 1}
           />
         </Group>
@@ -65,11 +66,12 @@ function Fields({ measure, unit, mine }: { measure: Measure; unit: Unit; mine?: 
           {unfinished ? (
             <NumberInput
               label="Reps you got through"
+              description="Every rep you finished, added up"
               name="reps"
               required
               withAsterisk={false}
               {...whole}
-              w={180}
+              w={250}
               defaultValue={mine?.reps ?? undefined}
             />
           ) : (
@@ -139,6 +141,7 @@ export function ResultForm({
   mine,
   children,
   buttons,
+  audience,
 }: {
   fetcher: FetcherWithComponents<LogAnswer>;
   measure: Measure;
@@ -146,6 +149,8 @@ export function ResultForm({
   mine?: Result;
   children?: ReactNode;
   buttons?: ReactNode;
+  /** Who will see it. */
+  audience?: string;
 }) {
   return (
     <fetcher.Form method="post">
@@ -164,6 +169,7 @@ export function ResultForm({
         )}
         <TextInput
           label="Note (optional)"
+          description={audience}
           name="note"
           maxLength={500}
           autoComplete="off"

@@ -8,6 +8,8 @@ This puts your own copy of LibreClub online, on your own Cloudflare account and 
 - **A Cloudflare account on the [Workers Paid plan](https://developers.cloudflare.com/workers/platform/pricing/).** Without it, Cloudflare only delivers email to addresses you've confirmed one by one, so your members couldn't sign in.
 - **A computer** with [Git](https://git-scm.com/downloads), [Bun](https://bun.sh), and [Node](https://nodejs.org) 26 or later.
 
+You type the commands in **Terminal** on a Mac or Linux, or **PowerShell** on Windows. If it was open while you installed those three, close it and open it again so it finds them.
+
 ## 1. Get LibreClub
 
 ```sh
@@ -37,17 +39,17 @@ Sign-in links and notices are sent from your domain.
 
 ## 4. Create the database
 
-Pick the region closest to your club: `wnam` (western North America), `enam` (eastern North America), `weur` (western Europe), `eeur` (eastern Europe), `apac` (Asia), or `oc` (Australia and New Zealand). It can't be changed later.
+Pick the region closest to your club: `wnam` (western North America), `enam` (eastern North America), `weur` (western Europe), `eeur` (eastern Europe), `apac` (Asia), or `oc` (Australia and New Zealand). It can't be changed later. Replace `wnam` with yours, here and in step 5.
 
 ```sh
 bunx cf d1 create --name libreclub --primary-location-hint wnam
 ```
 
-The answer includes an ID made of letters, numbers, and dashes. You need it in step 6.
+The answer includes a `uuid`, made of letters, numbers, and dashes. Copy it: you need it in step 6.
 
 ## 5. Create the picture storage
 
-This holds your club's logo. Use the same region.
+This holds your club's logo. Use the same region as in step 4.
 
 ```sh
 bunx cf r2 buckets create --name libreclub-media --location-hint wnam
@@ -61,9 +63,13 @@ If Cloudflare says R2 isn't turned on, open [R2](https://dash.cloudflare.com/?to
 cp club.env.example club.env
 ```
 
-Open `club.env` in a text editor. Each line is explained there. Two matter most:
+Open `club.env` in a plain text editor, such as Notepad or VS Code. Word processors, and TextEdit on a Mac, can turn straight quotes into curly ones, which breaks the file. Make sure it's still called `club.env` after you save, not `club.env.txt`.
 
-- **`passkeyDomain`** should be the shortest domain you own, such as `example.com`, even if the site is at `app.example.com`. Changing it later makes everyone set up signing in again.
+Each line is explained in the file. These matter most:
+
+- **`PUBLIC_ORIGIN`** is the address people will open. Nothing else can be using it, such as a website or a DNS record you already have.
+- **`EMAIL_FROM`** has to end in the domain from step 3. It doesn't need an inbox, but without one, replies go nowhere.
+- **`passkeyDomain`** should be the shortest domain you own, such as `example.com`, even if the site is at `app.example.com`. Leave out `https://`. Changing it later makes everyone set up signing in again.
 - **`MODULES=gym`** adds daily workouts, leaderboards, and personal records. Leave it empty if your club isn't that kind. You can turn it on later.
 
 Keep a copy of this file somewhere safe, such as a password manager. Don't share it: `BETTER_AUTH_SECRET` would let someone sign in as anyone.
@@ -92,8 +98,9 @@ Then, on your phone or computer:
 
 1. On the **Me** page, enter your name and add a passkey, so you don't need an email next time.
 2. Under **Manage** and **Club settings**, set your club's name, logo, and color, and what you call your sessions and hosts, such as "classes" and "coaches".
-3. Under **Weekly**, add your schedule.
+3. Under **Weekly sessions**, add your schedule. The menu uses your own word for sessions.
 4. Under **Members**, add your staff, then your members. They sign in with the address you enter.
+5. If you turned on the gym module, add the lifts and workouts you track under **Exercises**, then write each day under **Workouts**.
 
 ## Notifications
 
@@ -101,13 +108,16 @@ There's nothing to set up. Members choose what they hear about on the **Me** pag
 
 ## Update to a new version
 
+Open Terminal or PowerShell where you did step 1, then:
+
 ```sh
+cd libreclub/packages/base
 git pull
 bun install
 bun run deploy
 ```
 
-Run the first two from anywhere in the `libreclub` folder, and the last from `packages/base`. Your data stays as it is.
+Your data stays as it is.
 
 ## If something goes wrong
 

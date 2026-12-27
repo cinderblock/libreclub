@@ -1,4 +1,4 @@
-import { Anchor, Group, TextInput } from '@mantine/core';
+import { Anchor, Group, Stack, TextInput } from '@mantine/core';
 import { Link, useNavigate } from 'react-router';
 
 export function dayLabels(date: string, today: string) {
@@ -23,24 +23,31 @@ export const shortDate = (date: string, today: string) =>
 export function DayPicker({ path, day }: { path: string; day: ReturnType<typeof dayLabels> }) {
   const navigate = useNavigate();
   return (
-    <Group justify="space-between" gap="xs">
-      <Anchor component={Link} to={`${path}?date=${day.before}`}>
-        Day before
-      </Anchor>
-      <TextInput
-        type="date"
-        aria-label="Go to a day"
-        key={day.date}
-        defaultValue={day.date}
-        onChange={event => {
-          const picked = event.currentTarget.value;
-          // Half-typed years count as dates too, such as 0002.
-          if (picked > '2000') void navigate(`${path}?date=${picked}`);
-        }}
-      />
-      <Anchor component={Link} to={`${path}?date=${day.after}`}>
-        Day after
-      </Anchor>
-    </Group>
+    <Stack gap="xs">
+      <Group justify="space-between" gap="xs">
+        <Anchor component={Link} to={`${path}?date=${day.before}`}>
+          Day before
+        </Anchor>
+        <TextInput
+          type="date"
+          aria-label="Go to a day"
+          key={day.date}
+          defaultValue={day.date}
+          onChange={event => {
+            const picked = event.currentTarget.value;
+            // Half-typed years count as dates too, such as 0002.
+            if (picked > '2000') void navigate(`${path}?date=${picked}`);
+          }}
+        />
+        <Anchor component={Link} to={`${path}?date=${day.after}`}>
+          Day after
+        </Anchor>
+      </Group>
+      {day.date !== day.today && (
+        <Anchor component={Link} to={path} ta="center">
+          Back to today
+        </Anchor>
+      )}
+    </Stack>
   );
 }
