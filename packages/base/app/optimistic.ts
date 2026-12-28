@@ -9,7 +9,7 @@ export interface Spots {
   mine: Mine;
   /** Whether a freed spot goes straight to the next person waiting. Close to the start, whoever takes it first gets it. */
   promotes: boolean;
-  /** Whether giving up a spot now would still count toward the viewer's week. */
+  /** Whether giving up the spot they have would still count toward the viewer's week. Never for one just taken. */
   late: boolean;
   /** Whether it counts already, because the viewer gave up a spot too late before. */
   counted: boolean;

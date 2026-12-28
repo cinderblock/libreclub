@@ -83,6 +83,7 @@ Cameron's request (2026-12-26): members often get a number of sessions a week, a
 - **Staff set both on the Members page:** `member.weekly_limit` (empty for no limit) and `member.week_start`.
 - **What's left is never stored.** `server/allowance.ts` counts it from the bookings, so changing a limit or start day needs no repair.
 - **One cutoff per club,** `club_settings.cancel_hours`, 24 by default. Cancelling later asks first, and marks the booking `counts`. A session the club cancels never counts.
+- **15 minutes to take a booking back** (Cameron, 2026-12-28: "there should be at least some sort of grace for unbooking always"). However close the session is, giving up a spot within 15 minutes of getting it never counts (`server/grace.ts`), for training too, where it starts when the host confirms. It's the same at every club, not a setting. Cancelling and booking again doesn't undo a late cancellation.
 - **Coming back after a late cancel is free,** because each session counts once.
 - **Waiting doesn't count until it turns into a spot.** The waitlist passes over anyone who has used up that week. Whoever is moved up after the cutoff can still cancel for free (`free_cancel`), because nobody asked them.
 - **Limits apply only to new bookings.** Lowering one never removes a booking.

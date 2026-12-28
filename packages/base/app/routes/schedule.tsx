@@ -4,6 +4,7 @@ import { data, isRouteErrorResponse, Link, useNavigate, useNavigation } from 're
 import modules from '#modules';
 import {
   cancelTerms,
+  takenAt,
   packTerms,
   weekOf,
   weeksBetween,
@@ -55,6 +56,8 @@ interface Row {
   localDate: string;
   counted: number;
   freeCancel: number | null;
+  /** When the viewer got their spot. */
+  takenAt: number | null;
   /** The pack it came from, while it counts. */
   packId: number | null;
   /** How many were checked in. Null if nobody kept track. */
@@ -164,6 +167,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
          count(CASE WHEN b.status = 'waitlisted' THEN 1 END) AS waiting,
          max(CASE WHEN b.member_id = ?3 THEN b.status END) AS mine,
          max(CASE WHEN b.member_id = ?3 THEN b.free_cancel END) AS freeCancel,
+         max(CASE WHEN b.member_id = ?3 THEN ${takenAt('b')} END) AS takenAt,
          EXISTS (SELECT 1 FROM booking c WHERE c.session_id = s.id AND c.member_id = ?3 AND c.counts = 1) AS counted,
          (SELECT pack_id FROM booking c WHERE c.session_id = s.id AND c.member_id = ?3
             AND (c.status = 'booked' OR c.counts = 1) ORDER BY c.counts DESC LIMIT 1) AS packId,

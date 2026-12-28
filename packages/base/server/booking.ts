@@ -5,7 +5,7 @@
  * decides and writes in a single statement or batch, so two people can't take the same last spot.
  * Don't split a check from its write.
  */
-import { hasRoom, paidWith, pastCutoff, whyBarred, type Barred } from './allowance';
+import { hasRoom, paidWith, pastCutoff, pastGrace, takenAt, whyBarred, type Barred } from './allowance';
 
 export type BookResult =
   | { ok: true; status: 'booked' | 'waitlisted' }
@@ -130,7 +130,8 @@ export async function beforeCancelling(db: D1Database, sessionId: number, member
       `SELECT ${promotes('s', '?3')} AND EXISTS (
            SELECT 1 FROM booking b
            WHERE b.session_id = s.id AND b.status = 'waitlisted' AND ${hasRoom('b.member_id', 's')}) AS waiting,
-         (m.weekly_limit IS NOT NULL OR mine.pack_id IS NOT NULL) AND NOT mine.free_cancel AND ${pastCutoff('s', '?3')} AND NOT EXISTS (
+         (m.weekly_limit IS NOT NULL OR mine.pack_id IS NOT NULL) AND NOT mine.free_cancel AND ${pastCutoff('s', '?3')}
+           AND ${pastGrace(takenAt('mine'), '?3')} AND NOT EXISTS (
            SELECT 1 FROM booking b WHERE b.session_id = s.id AND b.member_id = m.id AND b.counts = 1) AS counts
        FROM booking mine JOIN session s ON s.id = mine.session_id JOIN member m ON m.id = mine.member_id
        WHERE mine.session_id = ?1 AND mine.member_id = ?2 AND mine.status = 'booked'`,
@@ -161,6 +162,7 @@ export async function cancelBooking(
         `UPDATE booking SET status = 'cancelled', cancelled_at = ?3, gave_up_spot = status = 'booked',
            counts = status = 'booked' AND NOT free_cancel
              AND (pack_id IS NOT NULL OR (SELECT weekly_limit FROM member WHERE id = ?2) IS NOT NULL)
+             AND ${pastGrace(takenAt('booking'), '?3')}
              AND (SELECT ${pastCutoff('s', '?3')} FROM session s WHERE s.id = ?1)
          WHERE session_id = ?1 AND member_id = ?2 AND status <> 'cancelled'
            AND EXISTS (SELECT 1 FROM session WHERE id = ?1 AND starts_at > ?3)

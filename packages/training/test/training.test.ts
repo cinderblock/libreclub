@@ -210,18 +210,26 @@ describe('packs', () => {
     expect(await lateFor(early)).toEqual([0]);
     await cancel(db, first.id, 'ana', early);
     expect(await left()).toEqual([3]);
+    const past = new Date(late.getTime() + 15 * 60_000);
     const second = (await book({}, late))!;
-    expect(await lateFor(late)).toEqual([1]);
+    expect(await lateFor(late)).toEqual([0]);
+    expect(await lateFor(past)).toEqual([1]);
     await cancel(db, second.id, 'coach', late);
     expect(await left()).toEqual([3]);
     // A request nobody has said yes to costs nothing.
     await set({ asksFirst: true });
     const third = (await book({}, late))!;
-    await cancel(db, third.id, 'ana', late);
+    await cancel(db, third.id, 'ana', past);
+    expect(await left()).toEqual([3]);
+    // The few minutes to take it back start when the host says yes.
+    const confirmed = (await book({}, late))!;
+    await answer(db, confirmed.id, 'coach', true, past);
+    expect(await lateFor(past)).toEqual([0]);
+    await cancel(db, confirmed.id, 'ana', past);
     expect(await left()).toEqual([3]);
     await set({});
     const fourth = (await book({}, late))!;
-    await cancel(db, fourth.id, 'ana', late);
+    await cancel(db, fourth.id, 'ana', past);
     expect(await left()).toEqual([2]);
     const [pack] = await packsOf(db, 'ana', late);
     expect(await removePack(db, pack!.id, late)).toBe(false);

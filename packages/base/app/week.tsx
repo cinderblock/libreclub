@@ -2,6 +2,7 @@ import { Text, VisuallyHidden } from '@mantine/core';
 import { useLayoutEffect, useRef, type Ref } from 'react';
 import { useFetchers } from 'react-router';
 import type { CancelTerms, Week } from '../server/allowance';
+import { GRACE_MINUTES } from '../server/grace';
 import { costs, guess, isFull, type BookingAnswer, type Spots } from './optimistic';
 import { useClub } from './root';
 import styles from './week.module.css';
@@ -287,7 +288,7 @@ export function CancelRule({ hours, thing }: { hours: number; thing?: string }) 
     <Text size="sm" c="dimmed">
       {hours === 0
         ? `Cancel any time before a ${one} starts to get it back.`
-        : `Cancel at least ${hoursLong(hours)} ahead to get a ${one} back.`}
+        : `Cancel at least ${hoursLong(hours)} ahead to get your ${one} back, or within ${GRACE_MINUTES} minutes of booking it.`}
     </Text>
   );
 }
@@ -297,21 +298,24 @@ export function CancelRule({ hours, thing }: { hours: number; thing?: string }) 
  * it's as tall as the longest of these, so that booking doesn't move what's below.
  */
 export function CancelBy({ session, roomy }: { session: Weekly; roomy?: boolean }) {
-  const { mine, late, counted, cancelBy } = session;
-  if (!session.week && !late && !cancelBy) return null;
+  const { mine, late, brief, counted, cancelBy } = session;
+  if (!session.week && !brief && !cancelBy) return null;
   // Waiting doesn't count, and whoever is moved up this late can still cancel.
-  if (late && !counted && mine !== 'booked' && (mine || isFull(session))) return null;
+  if (brief && !counted && mine !== 'booked' && (mine || isFull(session))) return null;
   const text =
     counted && mine !== 'booked'
       ? 'Cancelled late, so it still counts'
-      : late
-        ? mine === 'booked'
-          ? 'Cancelling now still counts'
-          : 'Counts even if you cancel'
-        : cancelBy && `Cancel by ${cancelBy.split(', ').map(unbroken).join(', ')}`;
+      : late && mine === 'booked'
+        ? 'Cancelling now still counts'
+        : brief && mine !== 'booked'
+          ? `${GRACE_MINUTES} minutes to cancel after booking`
+          : // Until the server has said when that is.
+            brief && !cancelBy
+            ? `${GRACE_MINUTES} minutes to cancel`
+            : cancelBy && `Cancel by ${cancelBy.split(', ').map(unbroken).join(', ')}`;
   if (!text) return null;
   return (
-    <Text size="sm" c={late || counted ? undefined : 'dimmed'} className={roomy ? styles.roomy : undefined}>
+    <Text size="sm" c={brief || counted ? undefined : 'dimmed'} className={roomy ? styles.roomy : undefined}>
       {text}
     </Text>
   );

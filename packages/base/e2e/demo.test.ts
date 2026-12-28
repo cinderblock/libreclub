@@ -154,7 +154,9 @@ test('the week counts down and back up, with a dot carried to the session and ba
   const weeks = page.locator('[data-week]');
   await expect(weeks.first()).toContainText('Your week');
   await expect(weeks.nth(1)).toContainText('New week');
-  await expect(page.getByText('Cancel at least 24 hours ahead to get a class back.')).toBeVisible();
+  await expect(
+    page.getByText('Cancel at least 24 hours ahead to get your class back, or within 15 minutes of booking it.'),
+  ).toBeVisible();
   await expect(page.getByText(/^Cancel by\s/).first()).toBeVisible();
   await shot(page, 'demo-weeks');
 

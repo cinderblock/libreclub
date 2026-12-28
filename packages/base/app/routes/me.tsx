@@ -4,7 +4,7 @@ import { useState } from 'react';
 import modules from '#modules';
 import { data, Form, Link, useNavigation, useRevalidator } from 'react-router';
 import { z } from 'zod';
-import { cancelTerms, weeksBetween } from '../../server/allowance';
+import { cancelTerms, takenAt, weeksBetween } from '../../server/allowance';
 import { appContext } from '../../server/context';
 import { noticeKinds, reminderTimes, type NoticeRule } from '../../server/notices';
 import { FEEDBACK_DAYS } from '../../server/reports';
@@ -57,7 +57,8 @@ export async function loader({ context }: Route.LoaderArgs) {
   const { results } = await d1
     .prepare(
       `SELECT s.id, s.title, s.starts_at AS startsAt, s.ends_at AS endsAt, b.status, s.local_date AS localDate,
-         b.free_cancel AS freeCancel, p.name AS pack
+         b.free_cancel AS freeCancel, ${takenAt('b')} AS takenAt, p.name AS pack,
+         EXISTS (SELECT 1 FROM booking c WHERE c.session_id = s.id AND c.member_id = b.member_id AND c.counts = 1) AS counted
        FROM booking b JOIN session s ON s.id = b.session_id LEFT JOIN pack p ON p.id = b.pack_id
        WHERE b.member_id = ? AND b.status <> 'cancelled' AND s.status = 'scheduled' AND s.ends_at > ?
        ORDER BY s.starts_at`,
@@ -71,6 +72,8 @@ export async function loader({ context }: Route.LoaderArgs) {
       status: string;
       localDate: string;
       freeCancel: number;
+      takenAt: number;
+      counted: number;
       pack: string | null;
     }>();
   const today = clubToday(club.timeZone, new Date(now));
@@ -112,7 +115,7 @@ export async function loader({ context }: Route.LoaderArgs) {
       })),
     upcoming: results.map(row => ({
       ...row,
-      ...cancelTerms(viewer, club, { ...row, fromPack: row.pack !== null }, now),
+      ...cancelTerms(viewer, club, { ...row, mine: row.status, fromPack: row.pack !== null }, now),
       ...sessionTime(new Date(row.startsAt), new Date(row.endsAt), club.timeZone),
     })),
   };

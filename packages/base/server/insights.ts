@@ -2,6 +2,7 @@
  * What an owner needs to decide which sessions to add, move, or drop, and who runs them. All of it comes from
  * bookings, except for no-shows, which need staff to check people in.
  */
+import { pastGrace, takenAt } from './allowance';
 import { keptTrack } from './attendance';
 import { newClub } from './config';
 import { fill } from './fill';
@@ -22,7 +23,7 @@ export interface Held {
   booked: number;
   /** Still on the waitlist when it started. */
   waiting: number;
-  /** Spots given up after the cutoff. */
+  /** Spots given up after the cutoff, except ones that were only just taken. */
   late: number;
   /** How many were checked in. Null if nobody kept track. */
   came: number | null;
@@ -215,7 +216,8 @@ export async function insights(db: D1Database, timeZone: string, weeks: number, 
          count(CASE WHEN b.status = 'booked' THEN 1 END) AS booked,
          count(CASE WHEN b.status = 'waitlisted' THEN 1 END) AS waiting,
          count(CASE WHEN b.gave_up_spot AND NOT b.free_cancel AND b.cancelled_at >= s.starts_at
-           - coalesce((SELECT cancel_hours FROM club_settings), ${newClub.cancelHours}) * 3600000 THEN 1 END) AS late,
+           - coalesce((SELECT cancel_hours FROM club_settings), ${newClub.cancelHours}) * 3600000
+           AND ${pastGrace(takenAt('b'), 'b.cancelled_at')} THEN 1 END) AS late,
          iif(${keptTrack('s')}, count(CASE WHEN b.status = 'booked' THEN b.came_at END), NULL) AS came,
          count(CASE WHEN b.status = 'booked' AND b.walk_in THEN 1 END) AS walkIns,
          t.id IS NOT NULL AND (t.ends_on IS NULL OR t.ends_on >= ?2) AS current

@@ -75,8 +75,10 @@ describe('someone with only packs', () => {
     expect(await left()).toEqual([1]);
     await db.prepare(`UPDATE session SET status = 'cancelled' WHERE id = ?`).bind(last).run();
     expect(await left()).toEqual([2]);
-    expect(await beforeCancelling(db, soon, 'a', NOW)).toEqual({ waiting: false, counts: true });
-    await cancelBooking(db, soon, 'a', NOW);
+    const past = new Date(NOW.getTime() + 15 * 60_000);
+    expect(await beforeCancelling(db, soon, 'a', NOW)).toBe(null);
+    expect(await beforeCancelling(db, soon, 'a', past)).toEqual({ waiting: false, counts: true });
+    await cancelBooking(db, soon, 'a', past);
     expect(await left()).toEqual([2]);
     // Coming back to it takes nothing more, even with nothing else left.
     await changePack(db, (await packsOf(db, 'a', NOW))[0]!.id, 1, null, NOW);

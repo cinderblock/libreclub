@@ -15,7 +15,7 @@ import {
 import modules from '#modules';
 import { useState } from 'react';
 import { data, Form, Link, useNavigation } from 'react-router';
-import { cancelTerms, packTerms, weeksBetween } from '../../server/allowance';
+import { cancelTerms, packTerms, takenAt, weeksBetween } from '../../server/allowance';
 import { addWalkIn, CHECK_IN_EARLY, checkIn, setNobodyCame, type WalkIn } from '../../server/attendance';
 import { promotes, setCapacity } from '../../server/booking';
 import { appContext } from '../../server/context';
@@ -62,6 +62,8 @@ export async function loader({ context, params }: Route.LoaderArgs) {
          s.local_date AS localDate,
          EXISTS (SELECT 1 FROM booking WHERE session_id = s.id AND member_id = ?2 AND counts = 1) AS counted,
          (SELECT free_cancel FROM booking WHERE session_id = s.id AND member_id = ?2 AND status = 'booked') AS freeCancel,
+         (SELECT ${takenAt('booking')} FROM booking
+          WHERE session_id = s.id AND member_id = ?2 AND status = 'booked') AS takenAt,
          (SELECT pack_id FROM booking WHERE session_id = s.id AND member_id = ?2 AND (status = 'booked' OR counts = 1)
           ORDER BY counts DESC LIMIT 1) AS packId
        FROM session s LEFT JOIN auth_user u ON u.id = s.host_id WHERE s.id = ?1`,
@@ -83,6 +85,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       localDate: string;
       counted: number;
       freeCancel: number | null;
+      takenAt: number | null;
       packId: number | null;
     }>();
   if (!row) throw data(null, { status: 404 });
@@ -124,7 +127,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
     session: {
       ...row,
       ...terms,
-      ...cancelTerms(viewer, club, { ...row, ...terms }, now),
+      ...cancelTerms(viewer, club, { ...row, ...terms, mine }, now),
       counted: Boolean(row.counted),
       ...sessionTime(new Date(row.startsAt), new Date(row.endsAt), club.timeZone),
       hosting: Boolean(row.hosting),

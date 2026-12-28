@@ -3,10 +3,11 @@
  *
  * What's left is never stored. It's counted from the bookings each time, so it can't drift from them, and
  * changing someone's limit or start day needs no repair. A booking counts from when it's made until it's
- * cancelled, or for good if it's cancelled after the club's cutoff. Waiting for a spot doesn't count, and
- * neither does what comes from a pack.
+ * cancelled, or for good if it's cancelled after the club's cutoff and more than a few minutes after it was made.
+ * Waiting for a spot doesn't count, and neither does what comes from a pack.
  */
 import { newClub, type Club } from './config';
+import { GRACE_MINUTES } from './grace';
 import { isUsable, packFor, sessionPacks, type Pack } from './packs';
 
 export interface Allowance {
@@ -70,6 +71,14 @@ export const whyBarred = (owner: string, session: string) =>
 /** Whether the time to cancel and get the session back has passed. `session` and `now` are SQL. */
 export const pastCutoff = (session: string, now: string) =>
   `(${session}.starts_at - coalesce((SELECT cancel_hours FROM club_settings), ${newClub.cancelHours}) * 3600000 <= ${now})`;
+
+const GRACE = GRACE_MINUTES * 60_000;
+
+/** Whether the time to take back a booking made at `taken` has passed. Both are SQL. */
+export const pastGrace = (taken: string, now: string) => `(${taken} + ${GRACE} <= ${now})`;
+
+/** When someone got their spot, which can be later than when they joined the waitlist. `booking` is SQL. */
+export const takenAt = (booking: string) => `coalesce(${booking}.promoted_at, ${booking}.created_at)`;
 
 /** The same as `pastCutoff`, outside of SQL. */
 export const pastCutoffAt = (startsAt: number, { cancelHours }: Pick<Club, 'cancelHours'>, now: number) =>
@@ -166,11 +175,13 @@ export function packTerms(
 
 /** What a session means for the viewer's week. */
 export interface CancelTerms {
+  /** Whether it's past the cutoff, so a spot taken now can only be given back for a few minutes. */
+  brief: boolean;
   /** The first day of the week it counts toward. Null without a limit, or if it's from a pack. */
   week: string | null;
   /** The last moment to cancel and get it back, for reading. Null when that's any time before it starts. */
   cancelBy: string | null;
-  /** Whether cancelling now would still count. */
+  /** Whether giving up the spot they have would still count. */
   late: boolean;
 }
 
@@ -180,17 +191,27 @@ export function cancelTerms(
   row: {
     localDate: string;
     startsAt: number;
+    mine: string | null;
+    /** When they got their spot. */
+    takenAt: number | null;
+    /** Whether it counts already, because they gave up a spot in it too late before. */
+    counted: number;
     freeCancel: number | null;
     /** Whether it comes from a pack, or would. */
     fromPack: boolean;
   },
   now: number,
 ): CancelTerms {
-  const { localDate, startsAt, freeCancel, fromPack } = row;
-  if (weeklyLimit === null && !fromPack) return { week: null, cancelBy: null, late: false };
+  const { localDate, startsAt, mine, takenAt, counted, freeCancel, fromPack } = row;
+  const free = { cancelBy: null, late: false, brief: false };
+  if (weeklyLimit === null && !fromPack) return { week: null, ...free };
   const week = weeklyLimit && !fromPack ? weekOf(localDate, weekStart).first : null;
-  if (freeCancel || cancelHours === 0) return { week, cancelBy: null, late: false };
+  if (freeCancel || cancelHours === 0) return { week, ...free };
   const cutoff = startsAt - cancelHours * 3_600_000;
+  const brief = cutoff <= now;
+  const booked = mine === 'booked';
+  if (brief && !booked) return { week, cancelBy: null, late: false, brief };
+  const until = booked ? Math.min(startsAt, Math.max(cutoff, (takenAt ?? 0) + GRACE)) : cutoff;
   const cancelBy = new Intl.DateTimeFormat('en-US', {
     timeZone,
     weekday: 'short',
@@ -198,6 +219,6 @@ export function cancelTerms(
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-  }).format(cutoff);
-  return { week, cancelBy, late: cutoff <= now };
+  }).format(until);
+  return { week, cancelBy, late: brief && (Boolean(counted) || until <= now), brief };
 }

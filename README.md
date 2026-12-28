@@ -11,7 +11,7 @@ Each club runs its own copy, on its own Cloudflare account and domain, under its
 - **Sign-in without passwords:** passkeys, with emailed links for the first visit and for recovery. People join by being added by staff.
 - **Schedule:** weekly series fill in the next four weeks. Times follow the club's clock across daylight saving changes.
 - **Booking:** a spot can't be double-booked. When one opens, the person who has waited longest gets it. Close to the start, everyone waiting is told instead, and the first to tap takes it.
-- **Weekly limits and packs:** each member can have unlimited bookings, a weekly limit, or packs only, such as 10 classes to use within 90 days. Owners define the packs, staff give them out, and members always see what they have left. Cancelling before the cutoff gives the booking back. The app takes no payments.
+- **Weekly limits and packs:** each member can have unlimited bookings, a weekly limit, or packs only, such as 10 classes to use within 90 days. Owners define the packs, staff give them out, and members always see what they have left. Cancelling before the cutoff, or within 15 minutes of booking, gives the booking back. The app takes no payments.
 - **An app on phones:** members can add the site to their Home Screen, under the club's own name and icon.
 - **Notifications:** off the waitlist, a spot opening, a cancellation and its reason, and reminders. Hosts hear when enough people have booked, and get feedback. Everyone picks push, email, both, or neither for each kind.
 - **Check-in:** staff tap who came, right on the session's page, and add anyone who came without booking.

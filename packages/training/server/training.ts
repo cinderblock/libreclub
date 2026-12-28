@@ -2,7 +2,7 @@
  * Booking time with a host. Like the base's booking, every write decides in the same statement, so two people can't
  * take the same time.
  */
-import { pastCutoff } from '../../base/server/allowance';
+import { pastCutoff, pastGrace } from '../../base/server/allowance';
 import { needsPack, packFor, type PackKind } from '../../base/server/packs';
 import { clubToday, DAYS_AHEAD } from '../../base/server/schedule';
 
@@ -218,13 +218,23 @@ export function answer(db: D1Database, id: number, coach: string, yes: boolean, 
     .first<Changed>();
 }
 
-/** Either side can, until it starts. A member who does it after the club's cutoff doesn't get it back in their pack. */
+/** When it was booked, or the host said yes. `booking` is SQL. */
+const bookedAt = (booking: string) => `coalesce(${booking}.changed_at, ${booking}.created_at)`;
+
+/** Whether it's too late for the member to get it back in their pack. Both are SQL. */
+const tooLate = (booking: string, now: string) =>
+  `(${pastCutoff(booking, now)} AND ${pastGrace(bookedAt(booking), now)})`;
+
+/**
+ * Either side can, until it starts. A member who does it after the club's cutoff doesn't get it back in their pack,
+ * unless it was only just booked.
+ */
 export function cancel(db: D1Database, id: number, person: string, now: Date) {
   return db
     .prepare(
       `UPDATE training_booking SET status = 'cancelled', changed_at = ?3,
          counts = status = 'booked' AND pack_id IS NOT NULL AND ?2 = member_id
-           AND ${pastCutoff('training_booking', '?3')}
+           AND ${tooLate('training_booking', '?3')}
        WHERE id = ?1 AND ?2 IN (coach_id, member_id) AND status IN ('asked', 'booked') AND starts_at > ?3
        RETURNING coach_id AS coachId, member_id AS memberId`,
     )
@@ -248,6 +258,8 @@ export interface Booked {
   pack: string | null;
   /** Whether it's too late for the member to cancel and get it back in their pack. */
   late: number;
+  /** When it was booked, or the host said yes. */
+  takenAt: number;
 }
 
 /**
@@ -259,7 +271,8 @@ export async function trainingOf(db: D1Database, person: string | null, from: st
     .prepare(
       `SELECT b.id, b.coach_id AS coachId, c.name AS coach, b.member_id AS memberId, m.name AS member,
          b.local_date AS localDate, b.starts_at AS startsAt, b.ends_at AS endsAt, b.people, b.note, b.status,
-         p.name AS pack, p.id IS NOT NULL AND b.status = 'booked' AND ${pastCutoff('b', '?4')} AS late
+         p.name AS pack, p.id IS NOT NULL AND b.status = 'booked' AND ${tooLate('b', '?4')} AS late,
+         ${bookedAt('b')} AS takenAt
        FROM training_booking b JOIN auth_user c ON c.id = b.coach_id JOIN auth_user m ON m.id = b.member_id
          LEFT JOIN pack p ON p.id = b.pack_id
        WHERE (?1 IS NULL OR ?1 IN (b.coach_id, b.member_id)) AND b.local_date >= ?2 AND b.local_date < ?3

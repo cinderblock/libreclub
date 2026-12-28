@@ -18,6 +18,7 @@ import { useState } from 'react';
 import { data, useFetcher } from 'react-router';
 import { settingsSchema } from '../../server/config';
 import { appContext } from '../../server/context';
+import { GRACE_MINUTES } from '../../server/grace';
 import { readPng } from '../../server/images';
 import { removeLogo, saveLogo, saveSettings } from '../../server/settings';
 import { requireOwner } from '../../server/viewer';
@@ -276,7 +277,7 @@ export default function ManageClub({ loaderData }: Route.ComponentProps) {
           </Title>
           <NumberInput
             label="Hours before the start to cancel by"
-            description={`For members with a weekly limit. Cancelling in time gives the ${words.session.one} back for that week. After that, it still counts. Set each member’s limit on the Members page.`}
+            description={`For members with a weekly limit or a pack. Cancelling in time gives the ${words.session.one} back. After that, it still counts, except in the first ${GRACE_MINUTES} minutes after booking. Set each member’s weekly limit on the Members page.`}
             name="cancelHours"
             defaultValue={cancelHours}
             min={0}

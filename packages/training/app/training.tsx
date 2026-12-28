@@ -2,6 +2,7 @@ import { pageTitle, useClub } from '@libreclub/base/app/root';
 import { MyPacks } from '@libreclub/base/app/packs';
 import { capitalize, hoursLong, unbroken } from '@libreclub/base/app/words';
 import { cancelTerms, pastCutoffAt } from '@libreclub/base/server/allowance';
+import { GRACE_MINUTES } from '@libreclub/base/server/grace';
 import { appContext } from '@libreclub/base/server/context';
 import { isUsable, needsPack, packFor, usablePacks } from '@libreclub/base/server/packs';
 import { clubToday } from '@libreclub/base/server/schedule';
@@ -55,7 +56,12 @@ export async function loader({ context, url }: LoaderFunctionArgs) {
         // A request can be taken back any time before it's confirmed.
         cancelBy:
           row.status === 'booked' && row.pack !== null
-            ? cancelTerms(viewer, club, { ...row, freeCancel: null, fromPack: true }, now.getTime()).cancelBy
+            ? cancelTerms(
+                viewer,
+                club,
+                { ...row, mine: 'booked', counted: 0, freeCancel: null, fromPack: true },
+                now.getTime(),
+              ).cancelBy
             : null,
       })),
     /** Whether there are open times, but only after their packs end. */
@@ -159,7 +165,7 @@ interface AskProps {
 function Ask({ fetcher, coach, date, time, pack, cancelHours, close }: AskProps) {
   const problem = fetcher.state === 'idle' && fetcher.data?.problem;
   const rule = time.late
-    ? 'it counts even if you cancel'
+    ? `you have ${GRACE_MINUTES} minutes to cancel and get it back`
     : cancelHours === 0
       ? 'cancel any time before it starts to get it back'
       : `cancel at least ${hoursLong(cancelHours)} ahead to get it back`;

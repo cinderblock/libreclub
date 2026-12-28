@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 test.describe.configure({ mode: 'serial' });
@@ -13,6 +14,16 @@ function emailsTo(address: string) {
   return [...log.matchAll(/^To: (.+)\r?\nSubject: (.+)[\s\S]*?^Text: (.+)$/gm)]
     .filter(match => match[1]!.trim() === address)
     .map(match => ({ subject: match[2]!.trim(), text: readFileSync(match[3]!.trim(), 'utf8') }));
+}
+
+/** As if everything was booked an hour earlier than it was. */
+function anHourPasses() {
+  const [file] = globSync('state/v3/d1/miniflare-D1DatabaseObject/*.sqlite', { cwd: run }).filter(
+    name => !name.endsWith('metadata.sqlite'),
+  );
+  const db = new DatabaseSync(path.join(run, file!), { timeout: 5000 });
+  db.exec(`UPDATE booking SET created_at = created_at - 3600000, promoted_at = promoted_at - 3600000`);
+  db.close();
 }
 
 async function signIn(browser: Browser, address: string) {
@@ -370,7 +381,7 @@ test('the owner cancels a class and everyone in it hears about it', async () => 
   expect(emailsTo('ben@example.com').at(-1)!.text).toContain('Reason: Burst pipe');
 });
 
-test('cancelling late asks first, and still counts toward the week', async () => {
+test('a booking past the cutoff can be taken back at first, and later cancelling asks and still counts', async () => {
   await owner.goto('/manage/members');
   await owner.waitForLoadState('networkidle');
   await owner.getByRole('button', { name: 'Edit membership for Ana' }).click();
@@ -389,16 +400,30 @@ test('cancelling late asks first, and still counts toward the week', async () =>
 
   await ana.goto('/schedule');
   await ana.waitForLoadState('networkidle');
-  await expect(ana.getByText('Counts even if you cancel').first()).toBeVisible();
+  await expect(ana.getByText('15 minutes to cancel after booking').first()).toBeVisible();
   // The last one that's past the cutoff, in whichever week that is.
-  const late = ana.locator('.mantine-Card-root', { hasText: 'Counts even if you cancel' }).last();
+  const late = ana.locator('.mantine-Card-root', { hasText: '15 minutes to cancel after booking' }).last();
   const id = await late.locator('[data-spot]').getAttribute('data-spot');
   const card = ana.locator('.mantine-Card-root', { has: ana.locator(`[data-spot="${id}"]`) });
   const first = await ana.locator('[data-counts-in]', { has: card }).getAttribute('data-counts-in');
   const week = ana.locator(`[data-week="${first}"]`);
   await card.getByRole('button', { name: /^Book:/ }).click();
   await expect(week).toHaveAttribute('data-left', '1');
-  await expect(ana.getByText('Cancelling now still counts').last()).toBeVisible();
+  await expect(card.getByText(/^Cancel by\s/)).toBeVisible();
+  await shot(ana, 'week-grace');
+  await ana.waitForTimeout(700); // A tap right after another is ignored.
+  await card.getByRole('button', { name: /^Cancel:/ }).click();
+  await expect(week).toHaveAttribute('data-left', '2');
+  await expect(card.getByText('15 minutes to cancel after booking')).toBeVisible();
+
+  await ana.waitForTimeout(700);
+  await card.getByRole('button', { name: /^Book:/ }).click();
+  await expect(week).toHaveAttribute('data-left', '1');
+  await ana.waitForLoadState('networkidle');
+  anHourPasses();
+  await ana.reload();
+  await ana.waitForLoadState('networkidle');
+  await expect(card.getByText('Cancelling now still counts')).toBeVisible();
   await ana.waitForTimeout(700); // A tap right after another is ignored.
   await ana.waitForLoadState('networkidle');
   await ana
