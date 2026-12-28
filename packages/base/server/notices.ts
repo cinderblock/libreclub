@@ -8,6 +8,7 @@ export interface NoticeRule {
 export const noticeKinds = {
   promoted: { for: 'member', email: true },
   offered: { for: 'member', email: true },
+  added: { for: 'member', email: true },
   cancelled: { for: 'member', email: true },
   reminder: { for: 'member', email: false },
   fixed: { for: 'member', email: true },

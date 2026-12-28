@@ -8,6 +8,7 @@ import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import type { Club } from './config';
 import { demoSignIn } from './demo';
 import type { EmailSender } from './email';
+import { realEmail } from './no-email';
 import * as schema from './schema';
 
 export interface AuthDeps {
@@ -41,7 +42,7 @@ export function createAuth(deps: AuthDeps) {
       .select({ id: schema.authUser.id })
       .from(schema.authUser)
       .where(eq(schema.authUser.email, normalize(address)));
-    if (!known && !(await isFirstOwner(address))) return;
+    if (!realEmail(normalize(address)) || (!known && !(await isFirstOwner(address)))) return;
     await email.send({
       to: address,
       subject: `Sign in to ${club.name}`,

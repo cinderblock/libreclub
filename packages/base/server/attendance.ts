@@ -56,7 +56,8 @@ export async function checkIn(db: D1Database, sessionId: number, memberId: strin
   return changed!.meta.changes > 0;
 }
 
-export interface WalkIn {
+/** Someone staff just gave a spot. */
+export interface Added {
   id: string;
   name: string;
   /** What would have stopped them from booking it themselves, for staff to know. */
@@ -65,13 +66,21 @@ export interface WalkIn {
   pack: string | null;
 }
 
+/** The answer for whoever just got a spot. Visitors aren't expected to have a pack. */
+export const whoWasAdded = (db: D1Database, sessionId: number, memberId: string) =>
+  db
+    .prepare(
+      `SELECT m.id, u.name, p.name AS pack,
+         CASE WHEN p.id IS NULL AND NOT m.visitor AND NOT ${hasRoom('m.id', 's')} THEN ${whyBarred('m', 's')} END AS over
+       FROM session s JOIN member m ON m.id = ?2 JOIN auth_user u ON u.id = m.id
+         LEFT JOIN booking b ON b.session_id = s.id AND b.member_id = m.id AND b.status = 'booked'
+         LEFT JOIN pack p ON p.id = b.pack_id
+       WHERE s.id = ?1`,
+    )
+    .bind(sessionId, memberId);
+
 /** Checks in someone without a spot. Answers null if they have one, are the host, or it isn't time yet. */
-export async function addWalkIn(
-  db: D1Database,
-  sessionId: number,
-  memberId: string,
-  now: Date,
-): Promise<WalkIn | null> {
+export async function addWalkIn(db: D1Database, sessionId: number, memberId: string, now: Date): Promise<Added | null> {
   const values = [sessionId, now.getTime() + CHECK_IN_EARLY, memberId, now.getTime()];
   // They count as reminded, because they're already there.
   const [waited, added, , found] = await db.batch([
@@ -91,18 +100,9 @@ export async function addWalkIn(
       )
       .bind(...values),
     someoneCame(db, sessionId),
-    db
-      .prepare(
-        `SELECT m.id, u.name, p.name AS pack,
-           CASE WHEN p.id IS NULL AND NOT ${hasRoom('m.id', 's')} THEN ${whyBarred('m', 's')} END AS over
-         FROM session s JOIN member m ON m.id = ?2 JOIN auth_user u ON u.id = m.id
-           LEFT JOIN booking b ON b.session_id = s.id AND b.member_id = m.id AND b.status = 'booked'
-           LEFT JOIN pack p ON p.id = b.pack_id
-         WHERE s.id = ?1`,
-      )
-      .bind(sessionId, memberId),
+    whoWasAdded(db, sessionId, memberId),
   ]);
-  return waited!.meta.changes + added!.meta.changes > 0 ? (found!.results[0] as WalkIn) : null;
+  return waited!.meta.changes + added!.meta.changes > 0 ? (found!.results[0] as Added) : null;
 }
 
 export async function setNobodyCame(db: D1Database, sessionId: number, nobody: boolean, now: Date) {

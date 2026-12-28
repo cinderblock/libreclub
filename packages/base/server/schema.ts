@@ -115,6 +115,8 @@ export const member = sqliteTable('member', {
   weekStart: integer('week_start').notNull().default(1),
   /** The last club-local date they can book without a pack, YYYY-MM-DD. Null for no end. */
   paidThrough: text('paid_through'),
+  /** Staff added them to a session, and they have no membership yet. See `visitors.ts`. */
+  visitor: integer({ mode: 'boolean' }).notNull().default(false),
   createdAt: timestamp('created_at').notNull().default(now),
 });
 
@@ -269,11 +271,13 @@ export const booking = sqliteTable(
     cameAt: timestamp('came_at'),
     /** They came without a spot, and staff gave them one at the door. */
     walkIn: integer('walk_in', { mode: 'boolean' }).notNull().default(false),
+    /** Staff gave them the spot before the start, so staff can take it back. */
+    added: integer({ mode: 'boolean' }).notNull().default(false),
     /** Cancelled after the cutoff, so it still counts toward the member's weekly limit or pack. */
     counts: integer({ mode: 'boolean' }).notNull().default(false),
     /** What they cancelled was a spot, not a place on the waitlist. */
     gaveUpSpot: integer('gave_up_spot', { mode: 'boolean' }).notNull().default(false),
-    /** They were moved off the waitlist after the cutoff, without being asked, so they can cancel at any time. */
+    /** They got the spot after the cutoff without asking for it then, so they can cancel at any time. */
     freeCancel: integer('free_cancel', { mode: 'boolean' }).notNull().default(false),
     /** The pack it came from. Null when the member's week covers it, or nothing has to. */
     packId: integer('pack_id').references(() => pack.id, { onDelete: 'set null' }),

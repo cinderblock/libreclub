@@ -144,7 +144,9 @@ Cameron's yes (2026-12-27): coaches tap who showed up, which makes no-shows know
 - **No-shows count only when someone kept track:** at least one person checked in, or staff pressed "Nobody came" (`keptTrack` in `server/attendance.ts`). A forgotten check-in isn't a room full of no-shows.
 - **People who came without booking** (Cameron: "build it", 2026-12-27): staff pick them from a list under the others (`addWalkIn`, `booking.walk_in`). It works when it's full, and when their week or paid-through date would have stopped them: they're already there, so staff decide, and a line tells staff which it was. It counts toward their week. Unchecking them takes the spot away again, or puts them back on the waitlist. They never count as expected, so they don't hide no-shows.
 - **Whoever is checked in can't cancel** (Cameron, 2026-12-28), not even within the 15 minutes after booking. Once staff uncheck them, they can again until it starts.
-- **Not built:** members checking themselves in, and anything that happens to a no-show.
+- **Staff add people ahead** (Cameron: "yes, build both", and "beyond the default class limit", 2026-12-28), on the session's page until check-in opens (`addAhead` in `server/booking.ts`, `booking.added`). It works when it's full or past the person's own limit, like at check-in. They're told, and can cancel by the usual rules, or at any time if it was already past the cutoff when they were added. Staff can take off whoever staff added, which never counts against them, and puts back on the waitlist whoever was waiting.
+- **Visitors** (same request): staff type a name, and an email address if they know it, ahead or at check-in. A visitor is a member with no membership (`member.visitor`, packs only), so all of booking works the same, but they can't book by themselves. Without an address they get a made-up one that's never shown or written to (`server/no-email.ts`), because sign-in needs one. An address that's already someone's adds that person. **Members** lists visitors last, where staff can add an email address, or a membership, which makes them a member.
+- **Not built:** staff taking off someone who booked by themselves, removing old visitors, members checking themselves in, and anything that happens to a no-show.
 
 ## Training module
 
@@ -213,6 +215,7 @@ Cameron's request (2026-12-27): assessments that hosts manage, linked to the sca
 - [x] Gemini 4 Neon review of those three (2026-12-27). Not taken: converting numbers already typed when staff switch units. The labels show the unit instead.
 - [x] Scan the QR code on an InBody 380 sheet, with a Gemini 4 Neon review whose suggestions were all taken (2026-12-27)
 - [ ] Check a second InBody 380 sheet, for visceral fat level
+- [x] Staff add members and visitors ahead, past the last spot too (2026-12-28)
 - [x] Packs, such as 10 group sessions or 5 of training (see "Packs", 2026-12-28)
 - [x] Gemini 4 Neon review of packs (2026-12-28). Not taken: saying "used" instead of "still counts" after a late cancellation, because weekly limits say it too.
 - [ ] Editing a series, one-off sessions

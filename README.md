@@ -15,6 +15,7 @@ Each club runs its own copy, on its own Cloudflare account and domain, under its
 - **An app on phones:** members can add the site to their Home Screen, under the club's own name and icon.
 - **Notifications:** off the waitlist, a spot opening, a cancellation and its reason, and reminders. Hosts hear when enough people have booked, and get feedback. Everyone picks push, email, both, or neither for each kind.
 - **Check-in:** staff tap who came, right on the session's page, and add anyone who came without booking.
+- **Adding people:** staff can also give anyone a spot ahead of time, even when it's full. A visitor who isn't a member needs only a name.
 - **Insights for owners:** which days and times are full, which are quiet, how often people were left waiting or didn't come, and what to change about it.
 - **Problem reports:** a member reports a leaky faucet or missing towels, the owners hear about it, and the member hears when it's fixed.
 - **Privacy:** members' names are hidden from other members unless they choose to share them.

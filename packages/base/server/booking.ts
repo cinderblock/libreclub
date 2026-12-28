@@ -5,6 +5,7 @@
  * decides and writes in a single statement or batch, so two people can't take the same last spot.
  * Don't split a check from its write.
  */
+import { whoWasAdded, type Added } from './attendance';
 import { hasRoom, paidWith, pastCutoff, pastGrace, takenAt, whyBarred, type Barred } from './allowance';
 
 export type BookResult =
@@ -127,7 +128,10 @@ export async function book(db: D1Database, sessionId: number, memberId: string, 
 export async function beforeCancelling(db: D1Database, sessionId: number, memberId: string, now: Date) {
   const row = await db
     .prepare(
-      `SELECT ${promotes('s', '?3')} AND EXISTS (
+      `SELECT ${promotes('s', '?3')}
+           -- Staff can add people past the last spot, and then nobody moves up.
+           AND (SELECT count(*) FROM booking WHERE session_id = s.id AND status = 'booked') <= s.capacity
+           AND EXISTS (
            SELECT 1 FROM booking b
            WHERE b.session_id = s.id AND b.status = 'waitlisted' AND ${hasRoom('b.member_id', 's')}) AS waiting,
          (m.weekly_limit IS NOT NULL OR mine.pack_id IS NOT NULL) AND NOT mine.free_cancel AND ${pastCutoff('s', '?3')}
@@ -185,6 +189,69 @@ export async function cancelBooking(
     here: Boolean(had?.here),
     promoted: memberIds(promoted),
     offered: freed ? memberIds(waiting) : [],
+  };
+}
+
+/**
+ * Staff give someone a spot before the start, even when it's full or they couldn't have booked it themselves. Answers
+ * null if they have one, are the host, or it has started.
+ */
+export async function addAhead(db: D1Database, sessionId: number, memberId: string, now: Date): Promise<Added | null> {
+  const values = [sessionId, memberId, now.getTime()];
+  const [waited, added, found] = await db.batch([
+    db
+      .prepare(
+        `UPDATE booking SET status = 'booked', added = 1, promoted_at = ?3,
+           free_cancel = (SELECT ${pastCutoff('s', '?3')} FROM session s WHERE s.id = ?1),
+           pack_id = (SELECT ${paidWith('?2', 's')} FROM session s WHERE s.id = ?1)
+         WHERE session_id = ?1 AND member_id = ?2 AND status = 'waitlisted' AND EXISTS (
+           SELECT 1 FROM session s WHERE s.id = ?1 AND s.status = 'scheduled' AND s.starts_at > ?3)`,
+      )
+      .bind(...values),
+    db
+      .prepare(
+        `INSERT INTO booking (session_id, member_id, status, created_at, added, free_cancel, pack_id)
+         SELECT s.id, m.id, 'booked', ?3, 1, ${pastCutoff('s', '?3')}, ${paidWith('m.id', 's')}
+         FROM session s JOIN member m ON m.id = ?2
+         WHERE s.id = ?1 AND s.status = 'scheduled' AND s.starts_at > ?3 AND s.host_id IS NOT m.id
+         ON CONFLICT DO NOTHING`,
+      )
+      .bind(...values),
+    whoWasAdded(db, sessionId, memberId),
+  ]);
+  return waited!.meta.changes + added!.meta.changes > 0 ? (found!.results[0] as Added) : null;
+}
+
+/**
+ * Takes back a spot from `addAhead`, before the start. It never counts against them. `waiting` says that they went
+ * back to the waitlist, where they were before.
+ */
+export async function takeOff(
+  db: D1Database,
+  sessionId: number,
+  memberId: string,
+  now: Date,
+): Promise<{ done: boolean; waiting: boolean } & Moved> {
+  const mine = `session_id = ?1 AND member_id = ?2 AND status = 'booked' AND added = 1 AND came_at IS NULL
+    AND EXISTS (SELECT 1 FROM session WHERE id = ?1 AND status = 'scheduled' AND starts_at > ?3)`;
+  const values = [sessionId, memberId, now.getTime()];
+  const [left, back, promoted, waiting] = await db.batch([
+    db.prepare(`DELETE FROM booking WHERE ${mine} AND promoted_at IS NULL`).bind(...values),
+    db
+      .prepare(
+        `UPDATE booking SET status = 'waitlisted', added = 0, promoted_at = NULL, free_cancel = 0, pack_id = NULL
+         WHERE ${mine}`,
+      )
+      .bind(...values),
+    promote(db, sessionId, now),
+    waitingForOpenSpot(db, sessionId, now),
+  ]);
+  const done = left!.meta.changes + back!.meta.changes > 0;
+  return {
+    done,
+    waiting: back!.meta.changes > 0,
+    promoted: memberIds(promoted),
+    offered: done ? memberIds(waiting).filter(id => id !== memberId) : [],
   };
 }
 

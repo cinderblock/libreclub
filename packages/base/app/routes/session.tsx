@@ -16,17 +16,20 @@ import modules from '#modules';
 import { useState } from 'react';
 import { data, Form, Link, useNavigation } from 'react-router';
 import { cancelTerms, packTerms, takenAt, weeksBetween } from '../../server/allowance';
-import { addWalkIn, CHECK_IN_EARLY, checkIn, setNobodyCame, type WalkIn } from '../../server/attendance';
-import { promotes, setCapacity } from '../../server/booking';
+import { addWalkIn, CHECK_IN_EARLY, checkIn, setNobodyCame } from '../../server/attendance';
+import { addAhead, promotes, setCapacity, takeOff } from '../../server/booking';
 import { appContext } from '../../server/context';
-import { tellCancelled, tellFeedback, tellMoved } from '../../server/notify';
+import { realEmail } from '../../server/no-email';
+import { tellAdded, tellCancelled, tellFeedback, tellIfEnough, tellMoved, tellTakenOff } from '../../server/notify';
 import { sessionPacks, usablePacks } from '../../server/packs';
 import { FEEDBACK_DAYS, feedbackSchema, giveFeedback } from '../../server/reports';
 import { clubToday } from '../../server/schedule';
 import { longDate, sessionTime, zoneName } from '../../server/time';
 import { isStaff, requireStaff, viewerContext } from '../../server/viewer';
+import { addVisitor, visitorSchema } from '../../server/visitors';
+import { AddPerson, TakeOff, type AddAnswer, type Other } from '../add-person';
 import { BookButton, Standing, useBooking } from '../booking';
-import { CheckIn, type Other } from '../check-in';
+import { CheckIn } from '../check-in';
 import { ListMotion } from '../list-motion';
 import { peopleAfter, type Person } from '../optimistic';
 import { MyPacks } from '../packs';
@@ -45,6 +48,7 @@ interface Place {
   showOnLists: number;
   came: number;
   walkIn: number;
+  added: number;
 }
 
 export const meta: Route.MetaFunction = ({ loaderData, matches }) =>
@@ -93,7 +97,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const { results: places } = await d1
     .prepare(
       `SELECT b.key, b.member_id AS memberId, u.name, b.status, m.show_on_lists AS showOnLists,
-         b.came_at IS NOT NULL AS came, b.walk_in AS walkIn
+         b.came_at IS NOT NULL AS came, b.walk_in AS walkIn, b.added
        FROM (SELECT *, row_number() OVER (ORDER BY id) AS key FROM booking WHERE session_id = ?) b
          JOIN auth_user u ON u.id = b.member_id JOIN member m ON m.id = b.member_id
        WHERE b.status <> 'cancelled' ORDER BY b.key`,
@@ -102,23 +106,29 @@ export async function loader({ context, params }: Route.LoaderArgs) {
     .all<Place>();
 
   const staff = isStaff(viewer);
+  const open = row.status === 'scheduled' && row.startsAt > now;
   // Names of people who chose to be private never leave the server, except to staff and themselves.
   const list = (status: Place['status']): Person[] =>
     places
       .filter(place => place.status === status)
       .map(place => {
         const you = place.memberId === viewer.id;
-        return { key: place.key, name: staff || you || place.showOnLists ? place.name : null, you };
+        return {
+          key: place.key,
+          name: staff || you || place.showOnLists ? place.name : null,
+          you,
+          ...(staff && open && status === 'booked' && place.added && { added: place.memberId }),
+        };
       });
   const booked = list('booked');
   const own = places.find(place => place.memberId === viewer.id);
   const mine = own?.status ?? null;
-  const open = row.status === 'scheduled' && row.startsAt > now;
   const links = await Promise.all(modules.map(module => module.sessionLinks(app, row)));
   const bookable = open && !row.hosting;
   const about = { words: club.words, today: clubToday(club.timeZone, new Date(now)) };
   const packs = bookable ? await usablePacks(d1, viewer.id, sessionPacks.kind, about, new Date(now)) : [];
   const terms = packTerms(viewer, packs, { ...row, mine });
+  const checkingIn = staff && row.status === 'scheduled' && row.startsAt - CHECK_IN_EARLY <= now;
   const pack =
     row.packId === null
       ? null
@@ -162,48 +172,50 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       waitlisted: list('waitlisted'),
     },
     /** For staff, once people can be checked in. */
-    checkIn:
-      staff && row.status === 'scheduled' && row.startsAt - CHECK_IN_EARLY <= now
-        ? {
-            people: places
-              .filter(place => place.status === 'booked')
-              .map(({ memberId, name, came, walkIn }) => ({
-                id: memberId,
-                name,
-                came: Boolean(came),
-                walkIn: Boolean(walkIn),
-              })),
-            others: await withoutSpot(d1, row.id),
-            nobody: Boolean(row.nobodyCame),
-            started: row.startsAt <= now,
-          }
-        : null,
+    checkIn: checkingIn
+      ? {
+          people: places
+            .filter(place => place.status === 'booked')
+            .map(({ memberId, name, came, walkIn }) => ({
+              id: memberId,
+              name,
+              came: Boolean(came),
+              walkIn: Boolean(walkIn),
+            })),
+          nobody: Boolean(row.nobodyCame),
+          started: row.startsAt <= now,
+        }
+      : null,
+    /** For staff, who they can add. */
+    others: checkingIn || (staff && open) ? await withoutSpot(d1, row.id, club.timeZone) : [],
     viewerName: viewer.name,
     staff,
     zone: zoneName(club.timeZone),
   };
 }
 
-/** Everyone who could turn up without a spot. */
-async function withoutSpot(db: D1Database, sessionId: number) {
+/** Everyone who could get a spot from staff. */
+async function withoutSpot(db: D1Database, sessionId: number, timeZone: string): Promise<Other[]> {
   const { results } = await db
     .prepare(
-      `SELECT m.id, u.name, u.email FROM member m JOIN auth_user u ON u.id = m.id
+      `SELECT m.id, u.name, u.email, m.visitor, m.created_at AS createdAt FROM member m JOIN auth_user u ON u.id = m.id
        WHERE m.id NOT IN (SELECT member_id FROM booking WHERE session_id = ?1 AND status = 'booked')
          AND m.id IS NOT (SELECT host_id FROM session WHERE id = ?1)
        ORDER BY u.name COLLATE NOCASE`,
     )
     .bind(sessionId)
-    .all<Other>();
-  return results;
+    .all<{ id: string; name: string; email: string; visitor: number; createdAt: number }>();
+  const day = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone });
+  return results.map(({ id, name, email, visitor, createdAt }) => ({
+    id,
+    name,
+    email: realEmail(email),
+    visitor: Boolean(visitor),
+    since: day.format(createdAt),
+  }));
 }
 
-const answer = (part: {
-  problem?: string;
-  saved?: { promoted: number; offered: number };
-  thanked?: boolean;
-  walkIn?: WalkIn;
-}) => part;
+const answer = (part: AddAnswer & { saved?: { promoted: number; offered: number }; thanked?: boolean }) => part;
 
 export async function action({ context, params, request }: Route.ActionArgs) {
   const app = context.get(appContext);
@@ -235,9 +247,34 @@ export async function action({ context, params, request }: Route.ActionArgs) {
       const done = await checkIn(app.d1, id, String(form.get('member')), form.get('came') === 'yes', now);
       return answer(done ? {} : { problem: 'They no longer have a spot.' });
     }
+    // From half an hour before the start, whoever is added is there already.
+    case 'add':
     case 'walk-in': {
-      const walkIn = await addWalkIn(app.d1, id, String(form.get('member')), now);
-      return answer(walkIn ? { walkIn } : { problem: 'They can’t be added. Reload the page and look again.' });
+      const ahead = form.get('intent') === 'add';
+      const verb = ahead ? 'added' : 'checked in';
+      let person: { id: string; known: boolean } | null;
+      if (form.has('member')) person = { id: String(form.get('member')), known: false };
+      else {
+        const parsed = visitorSchema.safeParse(Object.fromEntries(form));
+        if (!parsed.success) return answer({ problem: parsed.error.issues[0]!.message });
+        person = await addVisitor(app.d1, id, parsed.data);
+      }
+      const added = person && (await (ahead ? addAhead : addWalkIn)(app.d1, id, person.id, now));
+      if (!added)
+        return answer({
+          problem: person?.known
+            ? `Someone with that email address already has a spot, or can’t be ${verb}.`
+            : `They can’t be ${verb}. Reload the page and look again.`,
+        });
+      if (ahead) app.waitUntil(Promise.all([tellAdded(app, id, added.id, viewer), tellIfEnough(app, id, now)]));
+      return answer({ added: { ...added, known: person!.known } });
+    }
+    case 'take-off': {
+      const member = String(form.get('member'));
+      const { done, waiting, ...moved } = await takeOff(app.d1, id, member, now);
+      if (!done) return answer({ problem: 'They can’t be taken off any more. Reload the page and look again.' });
+      app.waitUntil(Promise.all([tellTakenOff(app, id, member, { by: viewer, waiting }), tellMoved(app, id, moved)]));
+      return answer({});
     }
     case 'nobody-came': {
       const done = await setNobodyCame(app.d1, id, form.get('nobody') === 'yes', now);
@@ -283,6 +320,7 @@ function PersonItem({ person, pending }: { person: Person; pending: boolean }) {
       style={{ transition: 'opacity 150ms' }}
     >
       {person.name === null ? 'Name not shared' : unbroken(person.name)}
+      {person.added && <TakeOff id={person.added} name={person.name!} />}
     </List.Item>
   );
 }
@@ -431,11 +469,12 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
       ))}
       {attended && <Feedback thanked={Boolean(actionData?.thanked)} />}
       {loaderData.checkIn ? (
-        <CheckIn {...loaderData.checkIn} />
+        <CheckIn {...loaderData.checkIn} others={loaderData.others} />
       ) : (
         <Booked people={people.booked} hidden={people.hidden} pending={booking.pending} />
       )}
       <Waitlist people={people.waitlisted} pending={booking.pending} />
+      {staff && open && !loaderData.checkIn && <AddPerson others={loaderData.others} ahead />}
       {staff && open && (
         <Card withBorder data-motion="staff">
           <Stack align="flex-start">

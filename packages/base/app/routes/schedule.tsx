@@ -13,10 +13,10 @@ import {
   type PackTerms,
 } from '../../server/allowance';
 import { CHECK_IN_EARLY, CHECK_IN_LATE, keptTrack } from '../../server/attendance';
-import { beforeCancelling, book, cancelBooking, promotes, reachedMinimum, type BookResult } from '../../server/booking';
-import { appContext, type App } from '../../server/context';
+import { beforeCancelling, book, cancelBooking, promotes, type BookResult } from '../../server/booking';
+import { appContext } from '../../server/context';
 import type { ScheduleEntry } from '../../server/module';
-import { tellMinimum, tellMoved } from '../../server/notify';
+import { tellIfEnough, tellMoved } from '../../server/notify';
 import { sessionPacks, usablePacks } from '../../server/packs';
 import { closedWeekdays, clubToday, DAYS_AHEAD, planned } from '../../server/schedule';
 import { longDate, minutesOf, sessionTime, zoneName } from '../../server/time';
@@ -319,11 +319,6 @@ const problems: Record<Exclude<Extract<BookResult, { ok: false }>['reason'], 'ho
   cancelled: 'This has been cancelled.',
   started: 'This has already started.',
 };
-
-async function tellIfEnough(app: App, session: number, now: Date) {
-  const reached = await reachedMinimum(app.d1, session, now);
-  if (reached) await tellMinimum(app, session, reached.hostId, reached.minimum);
-}
 
 export async function action({ context, request }: Route.ActionArgs): Promise<BookingAnswer> {
   const app = context.get(appContext);

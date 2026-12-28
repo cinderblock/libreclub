@@ -66,6 +66,58 @@ test('a coach checks people in, and can take it back', async ({ page }) => {
   await expect(count).toHaveText(before);
 });
 
+test('a coach adds people to a full class ahead of time, and can take them off', async ({ page }) => {
+  await lookAround(page, 'a coach');
+  await page.waitForLoadState('networkidle');
+  // Days away, so that check-in hasn't started.
+  const full = page.locator('.mantine-Card-root').filter({ hasText: /waiting|Full/i });
+  await page.goto((await full.last().getByRole('link').first().getAttribute('href'))!);
+  await page.waitForLoadState('networkidle');
+  const count = page.getByRole('heading', { name: /^Booked \(\d+\)$/ });
+  const booked = async () => Number(/\d+/.exec(await count.innerText())![0]);
+  const before = await booked();
+  await page.getByRole('combobox', { name: 'Add someone' }).fill('Morgan');
+  await page.getByRole('option', { name: 'Morgan Reyes' }).click();
+  await expect(page.getByText(/^Added Morgan\sReyes\./)).toBeVisible();
+  await expect(count).toHaveText(`Booked (${before + 1})`);
+
+  await page.getByRole('button', { name: 'Add a visitor' }).click();
+  await page.getByLabel('Visitor’s name').fill('Sam Visitor');
+  await page.getByLabel('Their email (optional)').fill('sam@nowhere');
+  await page.getByRole('button', { name: 'Add visitor' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Enter a valid email address.');
+  await expect(page.getByLabel('Visitor’s name')).toHaveValue('Sam Visitor');
+  await shot(page, 'add-visitor');
+  await page.getByLabel('Their email (optional)').fill('');
+  await page.getByRole('button', { name: 'Add visitor' }).click();
+  await expect(page.getByText(/^Added Sam\sVisitor\./)).toBeVisible();
+  await expect(count).toHaveText(`Booked (${before + 2})`);
+  await expect(page.getByLabel('Visitor’s name')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await shot(page, 'add-ahead');
+
+  // Only people staff added can be taken off.
+  await expect(page.getByRole('button', { name: /^Take .* off$/ })).toHaveCount(2);
+  await page.getByRole('button', { name: 'Take Morgan Reyes off' }).click();
+  await page.getByRole('button', { name: 'Take Sam Visitor off' }).click();
+  await expect(count).toHaveText(`Booked (${before})`);
+  // The visitor can be picked by name now, and staff can make them a member.
+  await page.getByRole('combobox', { name: 'Add someone' }).fill('Sam V');
+  await expect(page.getByRole('option', { name: 'Sam Visitor (visitor)' })).toBeVisible();
+  await page.goto('/manage/members');
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('heading', { name: 'Visitors' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add email for Sam Visitor' }).click();
+  await shot(page, 'visitors');
+  await page.getByLabel(/^Email for Sam/).fill('sam@example.com');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('sam@example.com')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit membership for Sam Visitor' }).click();
+  await page.getByText('Unlimited', { exact: true }).last().click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Visitors' })).toHaveCount(0);
+});
+
 test('a coach checks in someone who didn’t book, and can take it back', async ({ page }) => {
   await lookAround(page, 'a coach');
   await page.goto('/schedule?back=1');

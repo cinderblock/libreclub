@@ -13,15 +13,17 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
-import { eq } from 'drizzle-orm';
-import { useState } from 'react';
+import { asc, eq } from 'drizzle-orm';
+import { Fragment, useState } from 'react';
 import { data, Form, useFetcher, useNavigation } from 'react-router';
 import { z } from 'zod';
 import { appContext } from '../../server/context';
+import { realEmail } from '../../server/no-email';
 import { isUsable, packsOf, packTypes, packKinds, showPack } from '../../server/packs';
 import { clubToday } from '../../server/schedule';
 import { authUser, member, roles, type Role } from '../../server/schema';
 import { requireStaff, viewerContext } from '../../server/viewer';
+import { emailAddress, giveEmail, personName } from '../../server/visitors';
 import { useFormKey } from '../form-key';
 import { MemberPacks } from '../packs';
 import { pageTitle, useClub } from '../root';
@@ -43,10 +45,11 @@ export async function loader({ context }: Route.LoaderArgs) {
       weeklyLimit: member.weeklyLimit,
       weekStart: member.weekStart,
       paidThrough: member.paidThrough,
+      visitor: member.visitor,
     })
     .from(member)
     .innerJoin(authUser, eq(authUser.id, member.id))
-    .orderBy(authUser.name);
+    .orderBy(asc(member.visitor), authUser.name);
   const today = clubToday(club.timeZone, now);
   const packs = Map.groupBy(await packsOf(d1, null, now), pack => pack.memberId);
   const kinds = packKinds().map(({ kind, words }) => ({ kind, ...words(club.words) }));
@@ -66,7 +69,7 @@ export async function loader({ context }: Route.LoaderArgs) {
           ?.filter(pack => isUsable(pack, today) === usable)
           .map(pack => showPack(pack, club.words)),
       );
-      return { ...person, packs: packed, finished };
+      return { ...person, email: realEmail(person.email), packs: packed, finished };
     }),
     types,
     today,
@@ -74,10 +77,7 @@ export async function loader({ context }: Route.LoaderArgs) {
   };
 }
 
-const newMember = z.object({
-  name: z.string().trim().min(1, 'Enter a name.').max(80),
-  email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.')),
-});
+const newMember = z.object({ name: personName, email: emailAddress });
 
 const week = z.object({
   id: z.string(),
@@ -104,8 +104,17 @@ export async function action({ context, request }: Route.ActionArgs) {
       const parsed = newMember.safeParse(Object.fromEntries(form));
       if (!parsed.success) return data({ problem: parsed.error.issues[0]!.message, added: undefined }, { status: 400 });
       const { name, email } = parsed.data;
-      const [taken] = await app.db.select({ id: authUser.id }).from(authUser).where(eq(authUser.email, email));
-      if (taken) return data({ problem: `${email} is already a member.`, added: undefined }, { status: 400 });
+      const [taken] = await app.db
+        .select({ name: authUser.name, visitor: member.visitor })
+        .from(authUser)
+        .leftJoin(member, eq(member.id, authUser.id))
+        .where(eq(authUser.email, email));
+      if (taken) {
+        const problem = taken.visitor
+          ? `${email} belongs to ${taken.name}, a visitor. Find them below, and select “Edit membership”.`
+          : `${email} is already a member.`;
+        return data({ problem, added: undefined }, { status: 400 });
+      }
       const id = crypto.randomUUID();
       await app.db.batch([app.db.insert(authUser).values({ id, name, email }), app.db.insert(member).values({ id })]);
       return { problem: undefined, added: { id, name } };
@@ -118,11 +127,23 @@ export async function action({ context, request }: Route.ActionArgs) {
       await app.db.update(member).set({ role: parsed.data.role }).where(eq(member.id, parsed.data.id));
       return { problem: undefined, added: undefined };
     }
+    case 'email': {
+      const parsed = z.object({ id: z.string(), email: emailAddress }).safeParse(Object.fromEntries(form));
+      if (!parsed.success) return data({ problem: parsed.error.issues[0]!.message, added: undefined }, { status: 400 });
+      const { id, email } = parsed.data;
+      if (!(await giveEmail(app.d1, id, email)))
+        return data({ problem: `${email} already belongs to someone.`, added: undefined }, { status: 400 });
+      return { problem: undefined, added: undefined };
+    }
     case 'week': {
       const parsed = week.safeParse(Object.fromEntries(form));
       if (!parsed.success) return data({ problem: parsed.error.issues[0]!.message, added: undefined }, { status: 400 });
       const { id, ...change } = parsed.data;
-      await app.db.update(member).set(change).where(eq(member.id, id));
+      // Now they have a membership.
+      await app.db
+        .update(member)
+        .set({ ...change, visitor: false })
+        .where(eq(member.id, id));
       return { problem: undefined, added: undefined };
     }
     default:
@@ -183,6 +204,7 @@ interface WeekProps {
   weeklyLimit: number | null;
   weekStart: number;
   paidThrough: string | null;
+  visitor: boolean;
   today: string;
 }
 
@@ -191,7 +213,7 @@ const coverOf = (weeklyLimit: number | null): Covers =>
   weeklyLimit === null ? 'any' : weeklyLimit === 0 ? 'packs' : 'week';
 
 /** How many sessions someone gets each week, the day their week starts, and until when. */
-function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, today }: WeekProps) {
+function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, visitor, today }: WeekProps) {
   const fetcher = useFetcher<typeof action>();
   const { words } = useClub();
   const [open, setOpen] = useState(false);
@@ -207,7 +229,9 @@ function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, today }: Wee
       <Group gap="xs">
         <Text size="sm">
           {weeklyLimit === 0
-            ? 'Packs only'
+            ? visitor
+              ? 'No membership'
+              : 'Packs only'
             : weeklyLimit === null
               ? 'Unlimited'
               : `${weeklyLimit} ${weeklyLimit === 1 ? words.session.one : words.session.many} a week, starting ${weekdays[weekStart - 1]}`}
@@ -303,11 +327,53 @@ function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, today }: Wee
   );
 }
 
+/** For someone staff added without an email address. */
+function AddEmail({ id, name }: { id: string; name: string }) {
+  const fetcher = useFetcher<typeof action>();
+  const [open, setOpen] = useState(false);
+  if (!open)
+    return (
+      <Group gap="xs">
+        <Text size="sm" c="dimmed">
+          No email, so they can’t sign in
+        </Text>
+        <Button size="compact-sm" variant="subtle" aria-label={`Add email for ${name}`} onClick={() => setOpen(true)}>
+          Add email
+        </Button>
+      </Group>
+    );
+  return (
+    <fetcher.Form method="post">
+      <input type="hidden" name="id" value={id} />
+      <Stack gap="sm" mt="xs">
+        <TextInput
+          label={`Email for ${unbroken(name)}`}
+          name="email"
+          type="email"
+          required
+          withAsterisk={false}
+          autoComplete="off"
+          error={fetcher.state === 'idle' && fetcher.data?.problem}
+        />
+        <Group gap="xs">
+          <Button type="submit" name="intent" value="email" loading={fetcher.state !== 'idle'}>
+            Save
+          </Button>
+          <Button variant="default" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+        </Group>
+      </Stack>
+    </fetcher.Form>
+  );
+}
+
 export default function ManageMembers({ loaderData, actionData }: Route.ComponentProps) {
   const { people, types, today, viewer } = loaderData;
   const { words } = useClub();
   const formKey = useFormKey(actionData?.added?.id);
   const busy = useNavigation().state !== 'idle';
+  const firstVisitor = people.find(person => person.visitor);
   return (
     <Stack>
       <Title order={1}>Members</Title>
@@ -332,31 +398,48 @@ export default function ManageMembers({ loaderData, actionData }: Route.Componen
         </Group>
       </Form>
       {people.map(person => (
-        <Card key={person.id} withBorder padding="sm">
-          <Group justify="space-between">
+        <Fragment key={person.id}>
+          {person === firstVisitor && (
             <div>
+              <Title order={2} size="h3">
+                Visitors
+              </Title>
+              <Text size="sm">
+                People you added to a {words.session.one} who aren’t members. To make someone a member, select “Edit
+                membership”.
+              </Text>
+            </div>
+          )}
+          <Card withBorder padding="sm">
+            <Group justify="space-between">
               <Text fw={600}>{unbroken(person.name)}</Text>
+              {person.visitor ? (
+                <Text size="sm">Visitor</Text>
+              ) : viewer.owner && person.id !== viewer.id ? (
+                <RolePicker id={person.id} name={person.name} role={person.role} />
+              ) : (
+                <Text size="sm">{capitalize(roleWord(person.role, words))}</Text>
+              )}
+            </Group>
+            {person.email ? (
               <Text size="sm" c="dimmed">
                 {person.email}
               </Text>
-            </div>
-            {viewer.owner && person.id !== viewer.id ? (
-              <RolePicker id={person.id} name={person.name} role={person.role} />
             ) : (
-              <Text size="sm">{capitalize(roleWord(person.role, words))}</Text>
+              <AddEmail id={person.id} name={person.name} />
             )}
-          </Group>
-          <Box mt="sm">
-            <WeekLimit {...person} today={today} />
-            <MemberPacks
-              person={person}
-              types={types}
-              packs={person.packs}
-              finished={person.finished}
-              unlimited={person.weeklyLimit === null && person.paidThrough === null}
-            />
-          </Box>
-        </Card>
+            <Box mt="sm">
+              <WeekLimit {...person} today={today} />
+              <MemberPacks
+                person={person}
+                types={types}
+                packs={person.packs}
+                finished={person.finished}
+                unlimited={person.weeklyLimit === null && person.paidThrough === null}
+              />
+            </Box>
+          </Card>
+        </Fragment>
       ))}
     </Stack>
   );

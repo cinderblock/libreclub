@@ -1,14 +1,24 @@
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { describe, expect, it } from 'vitest';
-import { book, cancelBooking, reachedMinimum, setCapacity, takeReminders } from '../server/booking';
+import { addAhead, book, cancelBooking, reachedMinimum, setCapacity, takeReminders } from '../server/booking';
 import { newClub } from '../server/config';
 import { addDevice, readDevice, removeDevices } from '../server/devices';
 import type { OutgoingEmail } from '../server/email';
-import { tellCancelled, tellFeedback, tellFixed, tellMoved, tellProblem, type Sender } from '../server/notify';
+import {
+  tellAdded,
+  tellCancelled,
+  tellFeedback,
+  tellFixed,
+  tellMoved,
+  tellProblem,
+  tellTakenOff,
+  type Sender,
+} from '../server/notify';
 import type { PushDevice, PushMessage } from '../server/push';
 import { giveFeedback, markFixed, reportProblem } from '../server/reports';
 import * as schema from '../server/schema';
+import { addVisitor } from '../server/visitors';
 import { addMembers, addSession, NOW, statuses } from './helpers';
 
 const db = env.DB;
@@ -195,6 +205,40 @@ describe('reminders', () => {
     await book(db, off, 'b', NOW);
     await db.prepare(`UPDATE session SET status = 'cancelled' WHERE id = ?`).bind(off).run();
     expect((await takeReminders(db, minutes(160))).size).toBe(0);
+  });
+});
+
+describe('someone staff add', () => {
+  const coach = { id: 'host', name: 'Casey' };
+
+  it('hears about it, and when they’re taken off', async () => {
+    await addMembers('host', 'a');
+    await addPhone('a');
+    const id = await addSession(1, minutes(180), 'host');
+    await addAhead(db, id, 'a', NOW);
+    const { app, emails, pushes } = setup();
+    await tellAdded(app, id, 'a', coach);
+    expect(pushes).toMatchObject([{ to: 'a', title: 'You’re in: Test' }]);
+    expect(pushes[0]!.body).toContain('Casey added you.');
+    expect(emails[0]).toMatchObject({ to: 'a@example.com' });
+    expect(emails[0]!.text).toContain(`https://club.test/sessions/${id}`);
+    await tellTakenOff(app, id, 'a', { by: coach, waiting: true });
+    expect(pushes[1]!.body).toContain('Casey took you off. You’re back on the waitlist.');
+    expect(emails[1]!.subject).toMatch(/^No longer booked: Test/);
+  });
+
+  it('hears nothing if they did it themselves, or without an email address', async () => {
+    await addMembers('host');
+    const id = await addSession(1, minutes(180));
+    const { app, emails } = setup();
+    await tellAdded(app, id, 'host', coach);
+    const known = await addVisitor(db, id, { name: 'Kim', email: 'kim@example.com' });
+    const unknown = await addVisitor(db, id, { name: 'Sam', email: null });
+    for (const visitor of [known!, unknown!]) {
+      await tellAdded(app, id, visitor.id, coach);
+      await tellCancelled(app, id, [visitor.id]);
+    }
+    expect(emails.map(email => email.to)).toEqual(['kim@example.com', 'kim@example.com']);
   });
 });
 

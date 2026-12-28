@@ -16,6 +16,7 @@ function noticeLabels({ session }: ReturnType<typeof useClub>['words']): Record<
   return {
     promoted: 'I get a spot from the waitlist',
     offered: `A last-minute spot opens in a ${session.one} I’m waiting for`,
+    added: `The club adds me to a ${session.one}, or takes me off`,
     cancelled: `Cancelled ${session.many}`,
     reminder: `Reminders for ${session.many} I booked`,
     fixed: 'A problem I reported is fixed',

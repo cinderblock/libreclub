@@ -71,6 +71,13 @@
       "when": 1798450702117,
       "tag": "0009_packs",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798490547814,
+      "tag": "0010_visitors",
+      "breakpoints": true
     }
   ]
 }

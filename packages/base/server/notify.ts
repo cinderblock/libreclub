@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
-import type { Moved } from './booking';
+import { reachedMinimum, type Moved } from './booking';
 import type { App } from './context';
+import { isRealEmail } from './no-email';
 import { noticeKinds, type NoticeKind } from './notices';
 import type { PushDevice, PushMessage } from './push';
 import { session } from './schema';
@@ -32,7 +33,8 @@ export async function send(app: Sender, memberIds: string[], notice: Notice) {
     app.d1
       .prepare(
         `SELECT u.email FROM auth_user u LEFT JOIN notice_choice c ON c.member_id = u.id AND c.kind = ?2
-         WHERE u.id IN (SELECT value FROM json_each(?1)) AND coalesce(c.email, ?3)`,
+         WHERE u.id IN (SELECT value FROM json_each(?1)) AND coalesce(c.email, ?3)
+           AND ${isRealEmail('u.email')}`,
       )
       .bind(people, kind, emailed ? 1 : 0),
     app.d1
@@ -101,6 +103,44 @@ export async function tellMoved(app: Sender, sessionId: number, { promoted, offe
   });
 }
 
+/** Staff gave someone a spot. */
+export async function tellAdded(app: Sender, sessionId: number, memberId: string, by: Person) {
+  // Nobody needs to hear what they did themselves.
+  if (memberId === by.id) return;
+  const { title, when, path, url } = await describe(app, sessionId);
+  await tell(app, [memberId], {
+    kind: 'added',
+    title: `You’re in: ${title}`,
+    body: `${when}. ${by.name} added you.`,
+    path,
+    email: {
+      subject: `You're in: ${title}, ${when}`,
+      text: `${by.name} added you to ${title} at ${app.club.name} on ${when}.\n\nCan't make it? Cancel your spot here:\n${url}`,
+    },
+  });
+}
+
+/** Staff took back a spot they gave someone, who may be `waiting` again. */
+export async function tellTakenOff(
+  app: Sender,
+  sessionId: number,
+  memberId: string,
+  { by, waiting }: { by: Person; waiting: boolean },
+) {
+  if (memberId === by.id) return;
+  const { title, when, path, url } = await describe(app, sessionId);
+  await tell(app, [memberId], {
+    kind: 'added',
+    title: `No longer booked: ${title}`,
+    body: `${when}. ${by.name} took you off.${waiting ? ' You’re back on the waitlist.' : ''}`,
+    path,
+    email: {
+      subject: `No longer booked: ${title}, ${when}`,
+      text: `${by.name} took you off ${title} at ${app.club.name} on ${when}.${waiting ? " You're back on the waitlist." : ''}\n\nSee it here:\n${url}`,
+    },
+  });
+}
+
 export async function tellCancelled(app: Sender, sessionId: number, memberIds: string[]) {
   if (memberIds.length === 0) return;
   const { title, when, path, cancelReason } = await describe(app, sessionId);
@@ -143,6 +183,12 @@ export async function tellMinimum(app: Sender, sessionId: number, hostId: string
       text: `${title} on ${when} has the ${people} it needs.\n\nSee who's coming:\n${url}`,
     },
   });
+}
+
+/** After someone gets a spot. The host hears about it only once. */
+export async function tellIfEnough(app: Sender, sessionId: number, now: Date) {
+  const reached = await reachedMinimum(app.d1, sessionId, now);
+  if (reached) await tellMinimum(app, sessionId, reached.hostId, reached.minimum);
 }
 
 export async function tellReminder(app: Sender, sessionId: number, memberIds: string[]) {
