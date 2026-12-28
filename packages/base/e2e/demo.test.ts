@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { heights, lookAround, shot } from './demo-visit';
+import { give } from './pictures';
 
 /** Headless browsers always say notifications are blocked, even with permission. */
 const allowNotifications = (page: Page) =>
@@ -274,6 +275,17 @@ test('a visitor tries the website editor, but can’t publish', async ({ browser
   await page.getByRole('button', { name: /^Prices/ }).click();
   await expect(preview.getByRole('heading', { name: 'Prices' })).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
+  // Selecting a part of the preview opens it, and a photo pasted there goes there.
+  await preview.getByRole('heading', { level: 1 }).click();
+  await expect(page.getByRole('textbox', { name: 'Heading' })).toHaveValue('Lift with friends');
+  await give(page.frame({ url: /website\/preview/ })!, 'paste');
+  const cover = preview.locator('main > section').first().locator('img');
+  await expect(cover).toHaveAttribute('src', /^blob:/);
+  await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1920);
+  await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/website-photo.png') });
+  await page.getByRole('button', { name: 'Remove photo' }).click();
+  await expect(cover).toHaveCount(0);
+  expect((await page.request.post('/manage/website/photo', { multipart: { photo: 'x' } })).status()).toBe(403);
   const refused = await page.request.post('/manage/website', { data: { intent: 'offline' } });
   expect(refused.status()).toBe(403);
 });

@@ -23,15 +23,43 @@ describe('reading what an owner wrote', () => {
   };
 
   it('tidies text, and drops what it doesn’t know', () => {
-    const photo = { src: 'https://elsewhere.example/x.png', alt: '' };
     const messy = {
       ...page({ ...about, title: '  About ', paragraphs: ['One\nline.', ' ', ''] }),
       sections: [
-        { ...cover, image: photo },
-        { ...about, title: '  About ', paragraphs: ['One\nline.', ' ', ''], image: photo },
+        { ...cover, video: 'x' },
+        { ...about, title: '  About ', paragraphs: ['One\nline.', ' ', ''], video: 'x' },
       ],
     };
     expect(readWebsite(messy, true)).toEqual({ website: page({ ...about, paragraphs: ['One line.'] }) });
+  });
+
+  const photo = (name = '0b8e1c52-0000-4000-8000-000000000000') => {
+    const at = `/images/photo-${name}`;
+    return {
+      src: {
+        sources: { jpeg: `${at}-480.jpg 480w, ${at}-900.jpg 900w` },
+        img: { src: `${at}-900.jpg`, w: 900, h: 600 },
+      },
+      alt: 'The rack',
+    };
+  };
+
+  it('keeps photos stored here, and refuses any others', () => {
+    const image = photo();
+    const all = {
+      ...page({ ...about, image }, { kind: 'photos', id: 'photos', title: 'Photos', photos: [image, image] }),
+    };
+    all.sections = [{ ...cover, image }, ...all.sections.slice(1)];
+    expect(readWebsite(all, true)).toEqual({ website: all });
+    const { src } = image;
+    for (const bad of [
+      { ...image, src: 'https://elsewhere.example/x.png' },
+      { ...image, src: { ...src, img: { ...src.img, src: 'https://elsewhere.example/x.jpg' } } },
+      { ...image, src: { ...src, sources: { jpeg: `${src.sources.jpeg}, https://elsewhere.example/x.jpg 1w` } } },
+      { ...image, src: { ...src, img: { ...src.img, src: 'blob:https://club.test/1' } } },
+      photo('../../secret'),
+    ])
+      expect(problem({ ...page(), sections: [{ ...cover, image: bad }] }, false)).toBeDefined();
   });
 
   it('lets a draft have blanks, but not a published page', () => {
@@ -43,6 +71,9 @@ describe('reading what an owner wrote', () => {
     const visit: Section = { kind: 'places', id: 'visit', title: 'Visit', places: [{ name: 'Hall', address: '1 St' }] };
     expect(problem(page(visit))).toBeUndefined();
     expect(problem(page({ ...visit, email: 'nobody' }))?.section).toBe(1);
+    const empty: Section = { kind: 'photos', id: 'photos', title: 'Photos', photos: [] };
+    expect(problem(page(empty), false)).toBeUndefined();
+    expect(problem(page(empty))?.section).toBe(1);
   });
 
   it('refuses a page the editor can’t make', () => {
@@ -51,7 +82,6 @@ describe('reading what an owner wrote', () => {
     expect(problem(page(cover), false)).toBeDefined();
     expect(problem(page(about, about), false)).toBeDefined();
     expect(problem(page({ ...about, id: '"><script>' }), false)).toBeDefined();
-    expect(problem(page({ kind: 'photos', id: 'photos', title: 'Photos', photos: [] }), false)).toBeDefined();
   });
 });
 

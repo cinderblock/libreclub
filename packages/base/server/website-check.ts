@@ -30,8 +30,9 @@ export function missing(section: Section): string | undefined {
       return !section.email?.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(section.email.trim())
         ? undefined
         : 'That email address doesn’t look right.';
-    case 'schedule':
     case 'photos':
+      return section.photos.length ? undefined : 'Add a photo, or remove the section.';
+    case 'schedule':
       return undefined;
   }
 }

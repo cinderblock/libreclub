@@ -49,7 +49,7 @@ The answer includes a `uuid`, made of letters, numbers, and dashes. Copy it: you
 
 ## 5. Create the picture storage
 
-This holds your club's logo. Use the same region as in step 4.
+This holds your club's logo and the photos on its website. Use the same region as in step 4.
 
 ```sh
 bunx cf r2 buckets create --name libreclub-media --location-hint wnam
@@ -100,7 +100,7 @@ Then, on your phone or computer:
 2. Under **Manage** and **Club settings**, set your club's name, logo, and color, and what you call your sessions and hosts, such as "classes" and "coaches".
 3. Under **Weekly sessions**, add your schedule. The menu uses your own word for sessions.
 4. Under **Members**, add your staff, then your members. They sign in with the address you enter. To set a member's weekly limit or paid-through date, select **Edit membership** next to their name. If you sell packs, define them under **Packs** first, then select **Give a pack** next to a member's name. Someone who only visits doesn't need to be added here: open what they're coming to on the schedule, and select **Add a visitor**.
-5. If your club has no website, write one under **Website**, then select **Publish**. Until you do, your address goes straight to the schedule.
+5. If your club has no website, write one under **Website**, paste in your photos, then select **Publish**. Until you do, your address goes straight to the schedule.
 6. If you turned on the gym module, add the lifts and workouts you track under **Exercises**, then write each day under **Workouts**. A workout can repeat for several weeks.
 7. If you turned on the training module, each host who trains people opens **Manage** and **Training**, adds their hours, and turns on **Members can book training with me**.
 8. If you turned on the assessments module, open **Manage** and **Assessments**, pick a member, and enter what your scale shows. If you have an InBody 380, use **Scan an InBody sheet** to read the QR code on its printed sheet instead of typing. Members can scan their own from **Me** and **My assessments**.

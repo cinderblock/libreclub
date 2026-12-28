@@ -1,14 +1,18 @@
 export interface ImageStore {
-  put(key: string, png: Uint8Array): Promise<void>;
+  put(key: string, picture: Uint8Array): Promise<void>;
   get(key: string): Promise<ReadableStream | null>;
   delete(keys: string[]): Promise<void>;
+  /** Every picture whose key starts this way, with when it was stored. */
+  list(prefix: string): Promise<{ key: string; storedAt: Date }[]>;
 }
+
+export const typeOf = (key: string) => (key.endsWith('.jpg') ? 'image/jpeg' : 'image/png');
 
 export class R2ImageStore implements ImageStore {
   constructor(private readonly bucket: R2Bucket) {}
 
-  async put(key: string, png: Uint8Array) {
-    await this.bucket.put(key, png, { httpMetadata: { contentType: 'image/png' } });
+  async put(key: string, picture: Uint8Array) {
+    await this.bucket.put(key, picture, { httpMetadata: { contentType: typeOf(key) } });
   }
 
   async get(key: string) {
@@ -16,7 +20,19 @@ export class R2ImageStore implements ImageStore {
   }
 
   async delete(keys: string[]) {
-    await this.bucket.delete(keys);
+    // As many as it takes at once.
+    for (let i = 0; i < keys.length; i += 1000) await this.bucket.delete(keys.slice(i, i + 1000));
+  }
+
+  async list(prefix: string) {
+    const found: { key: string; storedAt: Date }[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await this.bucket.list({ prefix, cursor });
+      found.push(...page.objects.map(({ key, uploaded }) => ({ key, storedAt: uploaded })));
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+    return found;
   }
 }
 

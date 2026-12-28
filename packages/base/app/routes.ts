@@ -22,6 +22,7 @@ export default [
   route('sign-in', 'routes/sign-in.tsx'),
   // Shown inside the editor, so it has no menu of its own.
   route('manage/website/preview', 'routes/website-preview.tsx'),
+  route('manage/website/photo', 'routes/website-photo.ts'),
   layout('routes/members-only.tsx', [
     route('schedule', 'routes/schedule.tsx'),
     route('sessions/:id', 'routes/session.tsx'),

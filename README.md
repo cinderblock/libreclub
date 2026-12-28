@@ -15,12 +15,12 @@ Each club runs its own copy, on its own Cloudflare account and domain, under its
 - **An app on phones:** members can add the site to their Home Screen, under the club's own name and icon.
 - **Notifications:** off the waitlist, a spot opening, a cancellation and its reason, and reminders. Hosts hear when enough people have booked, and get feedback. Everyone picks push, email, both, or neither for each kind.
 - **Check-in:** staff tap who came, right on the session's page, and add anyone who came without booking.
-- **Adding people:** staff can also give anyone a spot ahead of time, even when it's full. A visitor who isn't a member needs only a name.
+- **Adding people:** staff can also give anyone a spot ahead of time, even when it's full. A visitor who isn't a member needs only a name. Staff can take anyone off too, and put them back until it starts.
 - **Insights for owners:** which days and times are full, which are quiet, how often people were left waiting or didn't come, and what to change about it.
 - **Problem reports:** a member reports a leaky faucet or missing towels, the owners hear about it, and the member hears when it's fixed.
 - **Privacy:** members' names are hidden from other members unless they choose to share them.
 - **Your club's look and words:** an owner sets the name, logo, and color in the app, and can call sessions "classes" and hosts "coaches". Any color works, because text adjusts to stay readable.
-- **A website, if you want one:** an owner fills in ready-made sections (about, prices, locations, and more), sees the real page while typing, and publishes it. The next sessions show up by themselves. Or leave it off, and keep the site you have.
+- **A website, if you want one:** an owner fills in ready-made sections (about, prices, locations, and more), pastes in photos, sees the real page while typing, and publishes it. The next sessions show up by themselves. Or leave it off, and keep the site you have.
 
 ### For gyms
 

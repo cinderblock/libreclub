@@ -2,6 +2,7 @@ import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { give } from './pictures';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -615,7 +616,24 @@ test('the owner writes a website, publishes it, and turns it off', async ({ brow
   await owner.getByRole('button', { name: 'Add Text' }).click();
   await owner.getByRole('textbox', { name: 'Heading' }).fill('Questions');
   await owner.getByRole('textbox', { name: 'Text', exact: true }).fill('Ask us anything.');
+  // A photo beside the text, pasted, and one on the cover, dropped while it's closed.
+  await give(owner, 'paste');
+  await expect(owner.getByRole('button', { name: 'Replace photo' })).toBeVisible();
+  await owner.getByLabel('Description (optional)').fill('A yellow square');
   await shot(owner, 'website-edit');
+  await give(owner, 'drop', '[data-section="cover"]');
+  await expect(owner.getByRole('button', { name: 'Remove photo' })).toBeVisible();
+  // Prices have nowhere to put one.
+  await give(owner, 'drop', '[data-section="prices"]');
+  await expect(owner.getByRole('alert')).toContainText('Photos fit on the cover');
+  await owner.getByRole('button', { name: 'Add Photos' }).click();
+  for (const _ of [1, 2]) await give(owner, 'paste');
+  await expect(owner.getByRole('group', { name: 'Photos' }).locator('img')).toHaveCount(2);
+  const second = owner.getByRole('button', { name: 'Remove photo: 2' });
+  await second.click();
+  await owner.getByRole('button', { name: 'Undo' }).click();
+  await second.click();
+  await owner.getByRole('button', { name: /^Questions/ }).click();
 
   // The preview is the real page, before anything is published.
   await owner.getByRole('radiogroup', { name: 'View' }).getByText('Preview').click();
@@ -627,6 +645,7 @@ test('the owner writes a website, publishes it, and turns it off', async ({ brow
     'Prices',
     'Upcoming classes',
     'Questions',
+    'Photos',
   ]);
   await expect(preview.getByRole('link', { name: 'Noon Strength' }).first()).toBeAttached();
   await preview.getByRole('link', { name: 'See the full schedule' }).click();
@@ -638,6 +657,14 @@ test('the owner writes a website, publishes it, and turns it off', async ({ brow
   await visitor.goto('/');
   await expect(visitor.getByRole('heading', { level: 1 })).toHaveText('Welcome to Example Gym');
   await expect(visitor.getByText('We lift.')).toBeVisible();
+  // The cover's, the one beside the text, and the gallery's, in the size that fits.
+  await expect(visitor.locator('main img')).toHaveCount(3);
+  const beside = visitor.getByAltText('A yellow square');
+  await beside.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => beside.evaluate((img: HTMLImageElement) => img.complete && img.currentSrc))
+    .toMatch(/-1200\.jpg$/);
+  await visitor.evaluate(() => scrollTo(0, 0));
   await expect(visitor.getByRole('link', { name: 'Noon Strength' }).first()).toBeVisible();
   await shot(visitor, 'website');
   // The second visit gets the saved page, which works the same.

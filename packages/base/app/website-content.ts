@@ -16,12 +16,13 @@ export const kindNames = ({ words }: Pick<Club, 'words'>): Record<Kind, string> 
   places: 'Locations',
 });
 
-/** Kinds an owner can add. The cover is always there, and photos can't be uploaded yet. */
-export const addable = ['text', 'cards', 'schedule', 'prices', 'places'] as const;
+/** Kinds an owner can add. The cover is always there. */
+export const addable = ['text', 'photos', 'cards', 'schedule', 'prices', 'places'] as const;
 type Addable = (typeof addable)[number];
 
 const starts: Record<Addable, string> = {
   text: 'about',
+  photos: 'photos',
   cards: 'highlights',
   schedule: 'schedule',
   prices: 'prices',
@@ -49,6 +50,8 @@ export function newSection(kind: Addable, { words }: About, sections: Section[])
   switch (kind) {
     case 'text':
       return { kind, id, title: '', paragraphs: [''] };
+    case 'photos':
+      return { kind, id, title: 'Photos', photos: [] };
     case 'cards':
       return { kind, id, title: '', cards: [blank.card] };
     case 'schedule':

@@ -3,6 +3,7 @@ import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { z } from 'zod';
 import * as schema from './schema';
 import type { Website } from './site';
+import { photoFile, photoFiles } from './photos';
 import { missing } from './website-check';
 
 type Db = DrizzleD1Database<typeof schema>;
@@ -27,15 +28,28 @@ const list = <T extends z.ZodType>(item: T) => z.array(item).max(24, 'That’s m
 const id = z.string().regex(/^[a-z]+(-\d+)?$/);
 const title = line(80);
 
+const side = z.number().int().min(1).max(9999);
+/** Only photos uploaded here, so a page never loads anything from elsewhere. */
+const picture = z.object({
+  src: z.object({
+    sources: z.object({ jpeg: z.string().max(400).regex(photoFiles) }),
+    img: z.object({ src: z.string().regex(photoFile), w: side, h: side }),
+  }),
+  alt: line(200),
+});
+const image = picture.optional();
+
 const sectionSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('cover'), title, text: prose(300) }),
+  z.object({ kind: z.literal('cover'), title, text: prose(300), image }),
   z.object({
     kind: z.literal('text'),
     id,
     title,
     paragraphs: list(prose(2000)).transform(all => all.filter(Boolean)),
+    image,
   }),
   z.object({ kind: z.literal('cards'), id, title, cards: list(z.object({ title, text: prose(600) })) }),
+  z.object({ kind: z.literal('photos'), id, title, photos: list(picture) }),
   z.object({ kind: z.literal('schedule'), id, title, text: prose(600).optional() }),
   z.object({
     kind: z.literal('prices'),
@@ -52,7 +66,7 @@ const sectionSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-/** What an owner can write. Blanks are fine until it's published. Anything unknown, such as a photo, is dropped. */
+/** What an owner can write. Blanks are fine until it's published. Anything unknown is dropped. */
 const websiteSchema = z.object({
   description: prose(300),
   sections: z

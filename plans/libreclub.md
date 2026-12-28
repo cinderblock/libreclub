@@ -22,7 +22,7 @@ An open-source, self-hostable app that lets a gym run its schedule, bookings, wo
 - React Router 8 on one Worker, Mantine UI, Drizzle on D1, better-auth. One deployment and one database per club.
 - Booking is a single SQL statement and D1 runs writes one at a time, so spots can't be double-booked. This replaced an earlier idea of a Durable Object per session, which would have been a second source of truth. A Durable Object is still the likely choice for a live leaderboard.
 - An owner sets the club's name, logo, color, and words in the app (`/manage/club`). They live in the one-row `club_settings` table. The `CLUB` variable holds only what can't change from inside: time zone, passkey domain, and demo mode.
-- Pictures go through the `ImageStore` interface, backed by R2 in the club's own account. The browser turns any picture into a small PNG before uploading, and the server accepts nothing else. A picture can be fetched only while it's in use.
+- Pictures go through the `ImageStore` interface, backed by R2 in the club's own account. The browser shrinks any picture before uploading: a logo to small PNGs, a website photo to JPEGs. The server accepts nothing else. A logo can be fetched only while it's in use, and a photo by anyone who knows its name, which can't be guessed.
 - The demo's club settings are fixed, and it has no bucket, so strangers can't publish names or pictures on it.
 - Email goes through the `EmailSender` interface, backed by Cloudflare Email Service. Push goes through `PushSender`, backed by the browsers' own push services with no company in between.
 - In the last hour before a session (owners can change how long), nobody is moved off the waitlist without asking. Everyone waiting is told, and the first to tap gets the spot.
@@ -50,12 +50,15 @@ Passkeys belong to `passkeyDomain`, which can be the domain above the site's own
 2. [ ] Website switch, public home page, and sections
    - [x] The home page and its sections (`app/routes/home.tsx`, types in `server/site.ts`), shown when a site has a `website`. The schedule moved to `/schedule`.
    - [x] The editor, `/manage/website`: owners fill in, add, remove, and reorder sections, watch the real page as a preview, and publish it or turn it off. See "Website editor".
-   - [ ] Photo uploads: the cover, beside text, and the photo gallery. Shrink them in the browser, and store several sizes through `ImageStore`.
+   - [x] Photos: the cover, beside text, and the photo gallery (2026-12-28). See "Website editor".
 3. [ ] Extra pages from the same sections
 4. [ ] Schedule that other sites can embed
 
 ### Website editor
 
+- **Photos go where you put them** (Cameron, 2026-12-28: "should basically just be able to paste a picture where you want it"). Paste, drop, or choose one. It goes to the section under the pointer, or else the open one, in the editor or in the preview. Selecting a section in the preview opens it. A **Paste** button is there for phones, which have no paste key.
+- **The browser makes the sizes** (`app/photo-file.ts`, up to 1920 pixels, JPEG because Safari can't make WebP). The server stores them (`server/photos.ts`), and a website can have only photos stored that way. Each save deletes photos over a week old that neither the draft nor the public page has.
+- **A demo stores nothing.** Its photos stay in the visitor's own browser until the page closes.
 - **A draft and a published copy** live in the one-row `website` table. Two owners can't overwrite each other: a save says which version it started from.
 - **A draft can have blanks. A published page can't.** The starting page only says what's certainly true, and the preview fills blanks with examples that never get published.
 - **The cover always comes first,** because it holds the page's main heading.
@@ -144,9 +147,10 @@ Cameron's yes (2026-12-27): coaches tap who showed up, which makes no-shows know
 - **No-shows count only when someone kept track:** at least one person checked in, or staff pressed "Nobody came" (`keptTrack` in `server/attendance.ts`). A forgotten check-in isn't a room full of no-shows.
 - **People who came without booking** (Cameron: "build it", 2026-12-27): staff pick them from a list under the others (`addWalkIn`, `booking.walk_in`). It works when it's full, and when their week or paid-through date would have stopped them: they're already there, so staff decide, and a line tells staff which it was. It counts toward their week. Unchecking them takes the spot away again, or puts them back on the waitlist. They never count as expected, so they don't hide no-shows.
 - **Whoever is checked in can't cancel** (Cameron, 2026-12-28), not even within the 15 minutes after booking. Once staff uncheck them, they can again until it starts.
-- **Staff add people ahead** (Cameron: "yes, build both", and "beyond the default class limit", 2026-12-28), on the session's page until check-in opens (`addAhead` in `server/booking.ts`, `booking.added`). It works when it's full or past the person's own limit, like at check-in. They're told, and can cancel by the usual rules, or at any time if it was already past the cutoff when they were added. Staff can take off whoever staff added, which never counts against them, and puts back on the waitlist whoever was waiting.
-- **Visitors** (same request): staff type a name, and an email address if they know it, ahead or at check-in. A visitor is a member with no membership (`member.visitor`, packs only), so all of booking works the same, but they can't book by themselves. Without an address they get a made-up one that's never shown or written to (`server/no-email.ts`), because sign-in needs one. An address that's already someone's adds that person. **Members** lists visitors last, where staff can add an email address, or a membership, which makes them a member.
-- **Not built:** staff taking off someone who booked by themselves, removing old visitors, members checking themselves in, and anything that happens to a no-show.
+- **Staff add people ahead** (Cameron: "yes, build both", and "beyond the default class limit", 2026-12-28), on the session's page until check-in opens (`addAhead` in `server/booking.ts`, `booking.added`). It works when it's full or past the person's own limit, like at check-in. They're told, and can cancel by the usual rules, or at any time if it was already past the cutoff when they were added.
+- **Staff take off anyone** (Cameron, 2026-12-28: "keep a reversable special spot maybe until the class starts"), until they're checked in or it starts (`takeOff`, `booking.taken_off_at`). They're told, and it never counts against them. The waitlist gets the spot right away. Staff see who was taken off, with **Put back**, which works even when it's full again (`putBack`). Someone whom staff had moved up from the waitlist past the limit goes back to waiting instead.
+- **Visitors** (same request): staff type a name, and an email address if they know it, ahead or at check-in. A visitor is a member with no membership (`member.visitor`, packs only), so all of booking works the same, but they can't book by themselves. Without an address they get a made-up one that's never shown or written to (`server/no-email.ts`), because sign-in needs one. An address that's already someone's adds that person. **Members** lists visitors last, where staff can add an email address, or a membership, which makes them a member. **Remove visitor** (Cameron's yes, 2026-12-28) takes them off every list and erases their name, email address, and sign-ins for good, but keeps the row (`member.removed`), so past sessions still count them. It's refused while they have anything ahead, in a module too (`comingUp` in `server/module.ts`).
+- **Not built:** members checking themselves in, and anything that happens to a no-show.
 
 ## Training module
 
@@ -157,7 +161,7 @@ Cameron's request (2026-12-27): regular sessions and individual training happen 
 - **Open times** come from the hours, in steps of the host's own length, as far as the schedule is filled in. Taken times, sessions they host, and days off are left out.
 - **A request holds the time** until the host answers. One that nobody answers before it starts goes away.
 - **One statement decides** (`ask` in `server/training.ts`), so two people can't get the same time.
-- **Weekly limits and paid-through dates don't apply to training,** because it's usually paid for separately. Packs do (see "Packs"). Either side can cancel until it starts, and the cutoff only matters for a pack.
+- **Weekly limits and paid-through dates don't apply to training,** because it's usually paid for separately. Packs do (see "Packs"). Either side can cancel until it starts, and the cutoff only matters for a pack. The schedule and the member's own list count down to it, like for sessions.
 - **Requests waiting for an answer** are counted in the menu, next to open reports.
 - **Owners see everyone's** under Manage. Only the host answers or changes their own.
 - **Not built:** repeating training every week, staff booking for a member, training in the insights, and a warning when a new weekly session lands on booked training.
@@ -216,6 +220,8 @@ Cameron's request (2026-12-27): assessments that hosts manage, linked to the sca
 - [x] Scan the QR code on an InBody 380 sheet, with a Gemini 4 Neon review whose suggestions were all taken (2026-12-27)
 - [ ] Check a second InBody 380 sheet, for visceral fat level
 - [x] Staff add members and visitors ahead, past the last spot too (2026-12-28)
+- [x] Staff take off anyone and put them back, removing visitors, website photos, and training's countdown on the schedule (2026-12-28). Gemini 4 Neon review: nearly all taken, such as asking before taking someone off, because others hear about it right away.
+- [ ] Booking buttons sometimes stay busy after the server has answered, until the page is reloaded. Seen in browser tests on a heavily loaded machine, before the changes above too: `bunx playwright test --project=calendar -g "booking changes" --repeat-each=4 --workers=1`. The trace shows every request answered with 200. Real members booking several in a row could get stuck.
 - [x] Packs, such as 10 group sessions or 5 of training (see "Packs", 2026-12-28)
 - [x] Gemini 4 Neon review of packs (2026-12-28). Not taken: saying "used" instead of "still counts" after a late cancellation, because weekly limits say it too.
 - [ ] Editing a series, one-off sessions

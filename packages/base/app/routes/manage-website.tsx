@@ -14,19 +14,24 @@ import {
   Title,
 } from '@mantine/core';
 import { useElementSize } from '@mantine/hooks';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { data, useBeforeUnload, useBlocker, useFetcher } from 'react-router';
 import { z } from 'zod';
 import { appContext } from '../../server/context';
-import type { Section, Website } from '../../server/site';
+import { deleteUnusedPhotos } from '../../server/photos';
+import type { Picture, Section, Website } from '../../server/site';
 import { requireOwner } from '../../server/viewer';
+import { MAX_PHOTOS } from '../../server/photo-sizes';
 import { missing } from '../../server/website-check';
 import { loadDraft, readWebsite, saveWebsite, takeOffline, type Problem } from '../../server/website';
+import { Arrange } from '../arrange';
+import { addPhotos, PhotoFields, photosOf, putPhoto } from '../photo-fields';
+import { keepHere, listenForPictures, shrink, upload } from '../photo-file';
 import { pageTitle, useClub } from '../root';
 import { addable, blank, hints, kindNames, newSection, starter, withHints } from '../website-content';
 import type { Route } from './+types/manage-website';
 import classes from './manage-website.module.css';
-import type { Shown } from './website-preview';
+import type { Picked, Shown } from './website-preview';
 
 export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Website');
 
@@ -56,7 +61,7 @@ const refuse = (problem: Problem) => data<Answer>({ problem }, { status: 400 });
 
 export async function action({ context, request }: Route.ActionArgs) {
   requireOwner(context);
-  const { club, db } = context.get(appContext);
+  const { club, db, images, waitUntil } = context.get(appContext);
   // Strangers could use it to put anything on a public page.
   if (club.demo) throw data('The demo’s website can’t be changed.', { status: 403 });
   const parsed = change.safeParse(await request.json());
@@ -74,67 +79,20 @@ export async function action({ context, request }: Route.ActionArgs) {
       message:
         'A newer version was saved after you opened this page, maybe in another tab. Copy anything you want to keep, then reload.',
     });
+  if (images) waitUntil(deleteUnusedPhotos(db, images, new Date()));
   return data<Answer>({ version, done: publishing ? 'Published' : 'Draft saved' });
 }
 
-const keyOf = (section: Section) => (section.kind === 'cover' ? 'cover' : section.id);
-
-function moved<T>(all: T[], from: number, to: number) {
-  const next = all.toSpliced(from, 1);
-  next.splice(to, 0, all[from]!);
-  return next;
-}
-
-/** Moves one of several things up or down, or removes it. */
-function Arrange<T>({
-  all,
-  at,
-  first = 0,
-  noun,
-  name,
-  onChange,
-}: {
-  all: T[];
-  at: number;
-  /** Nothing moves above this place. */
-  first?: number;
-  noun: string;
-  /** Which one, for people who can't see where the buttons are. */
+/** Something that was just removed, and how to get it back. */
+interface Removed {
   name: string;
-  onChange: (all: T[]) => void;
-}) {
-  return (
-    <Group gap="xs">
-      <Button
-        variant="default"
-        size="xs"
-        aria-label={`Move ${noun} up: ${name}`}
-        disabled={at <= first}
-        onClick={() => onChange(moved(all, at, at - 1))}
-      >
-        Move {noun} up
-      </Button>
-      <Button
-        variant="default"
-        size="xs"
-        aria-label={`Move ${noun} down: ${name}`}
-        disabled={at === all.length - 1}
-        onClick={() => onChange(moved(all, at, at + 1))}
-      >
-        Move {noun} down
-      </Button>
-      <Button
-        variant="subtle"
-        size="xs"
-        color="red"
-        aria-label={`Remove ${noun}: ${name}`}
-        onClick={() => onChange(all.toSpliced(at, 1))}
-      >
-        Remove {noun}
-      </Button>
-    </Group>
-  );
+  /** The section it was, or was in. */
+  key: string;
+  whole: boolean;
+  restore: (sections: Section[]) => Section[];
 }
+
+const keyOf = (section: Section) => (section.kind === 'cover' ? 'cover' : section.id);
 
 /** A list inside a section, such as its prices. */
 function Items<T extends object>({
@@ -322,15 +280,23 @@ function SectionFields({ section, onChange }: { section: Section; onChange: (sec
   }
 }
 
-const hasPhotos = (section: Section) => section.kind === 'photos' || ('image' in section && Boolean(section.image));
-
 const widths = { phone: 390, desktop: 1280 };
 
 /** The page as visitors would see it, shrunk to fit. */
-function Preview({ website, show, examples }: Shown & { examples: boolean }) {
+function Preview({ website, show, examples, onPick }: Shown & { examples: boolean; onPick: (picked: Picked) => void }) {
   const [device, setDevice] = useState<keyof typeof widths>('phone');
   const { ref, width: room, height } = useElementSize();
   const frame = useRef<HTMLIFrameElement>(null);
+
+  const pick = useEffectEvent(onPick);
+  useEffect(() => {
+    const receive = ({ origin, source, data: message }: MessageEvent<Picked | 'preview-ready'>) => {
+      if (origin !== location.origin || source !== frame.current?.contentWindow) return;
+      if (typeof message === 'object' && 'at' in message) pick(message);
+    };
+    window.addEventListener('message', receive);
+    return () => window.removeEventListener('message', receive);
+  }, []);
 
   useEffect(() => {
     const send = () => frame.current?.contentWindow?.postMessage({ website, show } satisfies Shown, location.origin);
@@ -390,7 +356,10 @@ export default function ManageWebsite({ loaderData }: Route.ComponentProps) {
   const [view, setView] = useState('edit');
   const [turningOff, setTurningOff] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const [removed, setRemoved] = useState<{ section: Section; at: number }>();
+  const [removed, setRemoved] = useState<Removed>();
+  /** The section that a photo is on its way to. */
+  const [adding, setAdding] = useState<string>();
+  const queue = useRef(Promise.resolve());
   const items = useRef(new Map<string, HTMLElement>());
   const sent = useRef(website);
 
@@ -413,6 +382,54 @@ export default function ManageWebsite({ loaderData }: Route.ComponentProps) {
       encType: 'application/json',
     });
   };
+
+  const add = (files: File[], key: string | null) => {
+    const section = sections.find(each => keyOf(each) === key);
+    if (!section) return setProblem('Open the section the photo belongs in, then add it again.');
+    if (!photosOf(section))
+      return setProblem('Photos fit on the cover, beside text, and in a Photos section. Open one of those first.');
+    if (!files.length) return setProblem('That isn’t a photo.');
+    const room = section.kind === 'photos' ? MAX_PHOTOS - section.photos.length : 1;
+    if (room === 0) return setProblem(`Only ${MAX_PHOTOS} photos fit in one section. Remove one first.`);
+    setOpen(key);
+    setProblem(undefined);
+    // One after the other, so that none is lost when someone pastes faster than they upload.
+    queue.current = queue.current.then(() => store(files, section));
+  };
+  const store = async (files: File[], section: Section) => {
+    const key = keyOf(section);
+    setAdding(key);
+    const added: Picture[] = [];
+    let failed: string | undefined;
+    for (const file of section.kind === 'photos' ? files.slice(0, MAX_PHOTOS - section.photos.length) : [files[0]!]) {
+      const shrunk = await shrink(file).catch((error: unknown) => console.error(error));
+      if (!shrunk) {
+        failed = 'Your browser can’t open that photo. Try a JPEG or PNG.';
+        continue;
+      }
+      try {
+        added.push({ src: demo ? keepHere(shrunk) : await upload(shrunk), alt: '' });
+      } catch (error) {
+        console.error(error);
+        failed = 'The photo couldn’t be uploaded. Check your connection and try again.';
+      }
+    }
+    // Whatever was typed meanwhile stays.
+    if (added.length)
+      setWebsite(now => ({
+        ...now,
+        sections: now.sections.map(each => (keyOf(each) === key ? addPhotos(each, added) : each)),
+      }));
+    if (section.kind === 'photos' && files.length > MAX_PHOTOS - section.photos.length)
+      failed ??= `Only ${MAX_PHOTOS} photos fit in one section, so the rest weren’t added.`;
+    if (failed) setProblem(failed);
+    setAdding(undefined);
+  };
+  const addHere = useEffectEvent((files: File[], target: Element | null) => {
+    const over = target?.closest<HTMLElement>('[data-section]')?.dataset.section;
+    add(files, over ?? open);
+  });
+  useEffect(() => listenForPictures((files, target) => addHere(files, target)), []);
 
   const answer = fetcher.data;
   useEffect(() => {
@@ -481,6 +498,7 @@ export default function ManageWebsite({ loaderData }: Route.ComponentProps) {
                 <Accordion.Item
                   key={key}
                   value={key}
+                  data-section={key}
                   ref={element => {
                     if (element) items.current.set(key, element);
                     return () => void items.current.delete(key);
@@ -511,7 +529,25 @@ export default function ManageWebsite({ loaderData }: Route.ComponentProps) {
                         maxLength={80}
                       />
                       <SectionFields section={section} onChange={next => setSections(sections.with(i, next))} />
-                      {hasPhotos(section) && <Text size="sm">Photos can’t be changed here yet.</Text>}
+                      <PhotoFields
+                        section={section}
+                        onChange={next => {
+                          const had = photosOf(section) ?? [];
+                          const at = had.findIndex((photo, k) => photosOf(next)?.[k] !== photo);
+                          if ((photosOf(next)?.length ?? 0) < had.length)
+                            setRemoved({
+                              name: 'the photo',
+                              key,
+                              whole: false,
+                              restore: now =>
+                                now.map(each => (keyOf(each) === key ? putPhoto(each, had[at]!, at) : each)),
+                            });
+                          setSections(sections.with(i, next));
+                        }}
+                        onFiles={files => add(files, key)}
+                        onProblem={setProblem}
+                        adding={adding === key}
+                      />
                       {section.kind !== 'cover' && (
                         <>
                           <Divider />
@@ -522,7 +558,13 @@ export default function ManageWebsite({ loaderData }: Route.ComponentProps) {
                             noun="section"
                             name={name}
                             onChange={next => {
-                              if (next.length < sections.length) setRemoved({ section, at: i });
+                              if (next.length < sections.length)
+                                setRemoved({
+                                  name: `“${name}”`,
+                                  key,
+                                  whole: true,
+                                  restore: now => now.toSpliced(i, 0, section),
+                                });
                               setSections(next);
                             }}
                           />
@@ -566,7 +608,15 @@ export default function ManageWebsite({ loaderData }: Route.ComponentProps) {
             {...area}
           />
         </Stack>
-        <Preview website={withHints(website)} show={open} examples={unfinished} />
+        <Preview
+          website={withHints(website)}
+          show={open}
+          examples={unfinished}
+          onPick={({ at, photos }) => {
+            if (photos) add(photos, at ?? open);
+            else setOpen(at);
+          }}
+        />
       </div>
       <Stack className={classes.bar} gap="xs">
         {blocker.state === 'blocked' && (
@@ -610,16 +660,16 @@ export default function ManageWebsite({ loaderData }: Route.ComponentProps) {
         {removed && (
           <Group gap="xs">
             <Text size="sm" role="status">
-              Removed “{removed.section.title.trim() || names[removed.section.kind]}”
+              Removed {removed.name}
             </Text>
             <Button
               variant="default"
               size="xs"
               // Another section can have its place in the page's address by now.
-              disabled={sections.some(section => keyOf(section) === keyOf(removed.section))}
+              disabled={sections.some(section => keyOf(section) === removed.key) === removed.whole}
               onClick={() => {
-                setSections(sections.toSpliced(removed.at, 0, removed.section));
-                setOpen(keyOf(removed.section));
+                setSections(removed.restore(sections));
+                setOpen(removed.key);
                 setRemoved(undefined);
               }}
             >
@@ -636,10 +686,10 @@ export default function ManageWebsite({ loaderData }: Route.ComponentProps) {
           </Alert>
         )}
         <Group gap="xs">
-          <Button loading={busy} disabled={demo} onClick={() => send('publish')}>
+          <Button loading={busy} disabled={demo || Boolean(adding)} onClick={() => send('publish')}>
             Publish
           </Button>
-          <Button variant="default" disabled={demo || busy || !dirty} onClick={() => send('save')}>
+          <Button variant="default" disabled={demo || busy || !dirty || Boolean(adding)} onClick={() => send('save')}>
             Save draft
           </Button>
           {loaderData.state !== 'off' && !turningOff && (
@@ -648,7 +698,7 @@ export default function ManageWebsite({ loaderData }: Route.ComponentProps) {
             </Button>
           )}
           <Text size="sm" role="status">
-            {busy || demo ? '' : dirty ? 'Not saved yet' : (answer?.done ?? '')}
+            {adding ? 'Adding the photo…' : busy || demo ? '' : dirty ? 'Not saved yet' : (answer?.done ?? '')}
           </Text>
         </Group>
       </Stack>
