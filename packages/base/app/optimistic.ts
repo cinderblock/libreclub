@@ -98,8 +98,8 @@ export interface Person {
   /** Null for someone who chose not to share it. */
   name: string | null;
   you: boolean;
-  /** For staff: the id of someone they added, and can take off again. */
-  added?: string;
+  /** For staff, while they can take someone off: who that is. */
+  id?: string;
 }
 
 export interface People {

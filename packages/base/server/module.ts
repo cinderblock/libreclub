@@ -1,3 +1,4 @@
+import type { CancelTerms } from './allowance';
 import type { App } from './context';
 import type { NoticeRule } from './notices';
 import type { PackKind } from './packs';
@@ -7,6 +8,9 @@ export interface ModuleLink {
   to: string;
   label: string;
 }
+
+/** See `CancelTerms`. */
+export type Lock = Pick<CancelTerms, 'late' | 'cancelBy'> & { msLeft: number };
 
 /** Something of the viewer's own that isn't a session, to show among them on the schedule. */
 export interface ScheduleEntry {
@@ -18,6 +22,8 @@ export interface ScheduleEntry {
   standing: string;
   /** False while someone still has to do something, such as confirm it. */
   settled: boolean;
+  /** Until when they can cancel and get it back, if that ends before the start. */
+  lock?: Lock | null;
   to: string;
   localDate: string;
   startsAt: number;
@@ -47,6 +53,8 @@ export interface Module {
   personalLinks?(app: App, viewer: Viewer): Promise<ModuleLink[]>;
   /** What the viewer has between two club-local dates, without the second. */
   scheduleEntries?(app: App, viewer: Viewer, from: string, until: string): Promise<ScheduleEntry[]>;
+  /** SQL for whether a member has anything ahead. Both arguments are SQL. */
+  comingUp?(member: string, now: string): string;
   /** What members can use packs for, besides sessions. */
   packs?: PackKind[];
   /** The kinds of notice it sends, with what each is called where people choose how to get them. */

@@ -2,7 +2,10 @@
  * Booking time with a host. Like the base's booking, every write decides in the same statement, so two people can't
  * take the same time.
  */
-import { pastCutoff, pastGrace } from '../../base/server/allowance';
+import type { Club } from '../../base/server/config';
+import type { Viewer } from '../../base/server/viewer';
+import { cancelTerms, pastCutoff, pastGrace } from '../../base/server/allowance';
+import type { Lock } from '../../base/server/module';
 import { needsPack, packFor, type PackKind } from '../../base/server/packs';
 import { clubToday, DAYS_AHEAD } from '../../base/server/schedule';
 
@@ -338,3 +341,19 @@ export const addDayOff = (db: D1Database, coach: string, date: string) =>
 
 export const removeDayOff = (db: D1Database, coach: string, date: string) =>
   db.prepare(`DELETE FROM training_day_off WHERE coach_id = ? AND local_date = ?`).bind(coach, date).run();
+
+/** SQL: whether a member has training, or has asked for some, that isn't over. */
+export const comingUp = (member: string, now: string) =>
+  `EXISTS (SELECT 1 FROM training_booking t
+     WHERE t.member_id = ${member} AND t.status IN ('asked', 'booked') AND t.ends_at > ${now})`;
+
+/** For the member: until when they can cancel and get it back in their pack. Null if none paid for it. */
+export function lockOf(viewer: Viewer, club: Club, row: Booked, now: Date): Lock | null {
+  // A request can be taken back any time before it's confirmed.
+  if (row.status !== 'booked' || row.pack === null || row.memberId !== viewer.id) return null;
+  // Nobody can cancel after that.
+  if (row.startsAt <= now.getTime()) return null;
+  const terms = { ...row, mine: 'booked', counted: 0, freeCancel: null, fromPack: true };
+  const { cancelBy, msLeft, late } = cancelTerms(viewer, club, terms, now.getTime());
+  return msLeft === null ? null : { cancelBy, msLeft, late };
+}

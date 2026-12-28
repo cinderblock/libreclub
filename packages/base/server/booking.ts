@@ -213,7 +213,7 @@ export async function addAhead(db: D1Database, sessionId: number, memberId: stri
         `INSERT INTO booking (session_id, member_id, status, created_at, added, free_cancel, pack_id)
          SELECT s.id, m.id, 'booked', ?3, 1, ${pastCutoff('s', '?3')}, ${paidWith('m.id', 's')}
          FROM session s JOIN member m ON m.id = ?2
-         WHERE s.id = ?1 AND s.status = 'scheduled' AND s.starts_at > ?3 AND s.host_id IS NOT m.id
+         WHERE s.id = ?1 AND s.status = 'scheduled' AND s.starts_at > ?3 AND s.host_id IS NOT m.id AND NOT m.removed
          ON CONFLICT DO NOTHING`,
       )
       .bind(...values),
@@ -223,8 +223,8 @@ export async function addAhead(db: D1Database, sessionId: number, memberId: stri
 }
 
 /**
- * Takes back a spot from `addAhead`, before the start. It never counts against them. `waiting` says that they went
- * back to the waitlist, where they were before.
+ * Staff take someone's spot away before the start. It never counts against them, and `putBack` undoes it. Whoever
+ * staff had moved up from the waitlist past the limit goes back there instead, which is what `waiting` says.
  */
 export async function takeOff(
   db: D1Database,
@@ -232,16 +232,20 @@ export async function takeOff(
   memberId: string,
   now: Date,
 ): Promise<{ done: boolean; waiting: boolean } & Moved> {
-  const mine = `session_id = ?1 AND member_id = ?2 AND status = 'booked' AND added = 1 AND came_at IS NULL
+  const mine = `session_id = ?1 AND member_id = ?2 AND status = 'booked' AND came_at IS NULL
     AND EXISTS (SELECT 1 FROM session WHERE id = ?1 AND status = 'scheduled' AND starts_at > ?3)`;
   const values = [sessionId, memberId, now.getTime()];
-  const [left, back, promoted, waiting] = await db.batch([
-    db.prepare(`DELETE FROM booking WHERE ${mine} AND promoted_at IS NULL`).bind(...values),
+  const [back, left, promoted, waiting] = await db.batch([
     db
       .prepare(
         `UPDATE booking SET status = 'waitlisted', added = 0, promoted_at = NULL, free_cancel = 0, pack_id = NULL
-         WHERE ${mine}`,
+         WHERE ${mine} AND added = 1 AND promoted_at IS NOT NULL
+           AND (SELECT count(*) FROM booking o WHERE o.session_id = ?1 AND o.status = 'booked')
+             > (SELECT capacity FROM session WHERE id = ?1)`,
       )
+      .bind(...values),
+    db
+      .prepare(`UPDATE booking SET status = 'cancelled', cancelled_at = ?3, taken_off_at = ?3 WHERE ${mine}`)
       .bind(...values),
     promote(db, sessionId, now),
     waitingForOpenSpot(db, sessionId, now),
@@ -253,6 +257,29 @@ export async function takeOff(
     promoted: memberIds(promoted),
     offered: done ? memberIds(waiting).filter(id => id !== memberId) : [],
   };
+}
+
+/** Whether someone was taken off, and has done nothing about this session since. `booking` is SQL. */
+export const isTakenOff = (booking: string) =>
+  `(${booking}.taken_off_at IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM booking later
+    WHERE later.session_id = ${booking}.session_id AND later.member_id = ${booking}.member_id AND later.id > ${booking}.id))`;
+
+/** Undoes `takeOff`, even when someone else has the spot by now. Answers whether it could be done. */
+export async function putBack(db: D1Database, sessionId: number, memberId: string, now: Date) {
+  const { meta } = await db
+    .prepare(
+      `UPDATE booking SET status = 'booked', cancelled_at = NULL, taken_off_at = NULL,
+         free_cancel = free_cancel OR (SELECT ${pastCutoff('s', '?3')} FROM session s WHERE s.id = ?1),
+         pack_id = (SELECT ${paidWith('?2', 's')} FROM session s WHERE s.id = ?1)
+       WHERE session_id = ?1 AND member_id = ?2 AND ${isTakenOff('booking')}
+         AND EXISTS (SELECT 1 FROM member WHERE id = ?2 AND NOT removed)
+         AND EXISTS (SELECT 1 FROM session s
+           WHERE s.id = ?1 AND s.status = 'scheduled' AND s.starts_at > ?3 AND s.host_id IS NOT ?2)`,
+    )
+    .bind(sessionId, memberId, now.getTime())
+    .run();
+  return meta.changes > 0;
 }
 
 /** Lowering capacity never removes anyone who already has a spot. */

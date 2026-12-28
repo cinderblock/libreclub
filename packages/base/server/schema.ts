@@ -117,6 +117,8 @@ export const member = sqliteTable('member', {
   paidThrough: text('paid_through'),
   /** Staff added them to a session, and they have no membership yet. See `visitors.ts`. */
   visitor: integer({ mode: 'boolean' }).notNull().default(false),
+  /** A visitor whom staff removed. Only the row is left, so that what they came to still counts them. */
+  removed: integer({ mode: 'boolean' }).notNull().default(false),
   createdAt: timestamp('created_at').notNull().default(now),
 });
 
@@ -267,11 +269,13 @@ export const booking = sqliteTable(
     promotedAt: timestamp('promoted_at'),
     remindedAt: timestamp('reminded_at'),
     cancelledAt: timestamp('cancelled_at'),
+    /** Staff took the spot away before the start, and can put them back until then. */
+    takenOffAt: timestamp('taken_off_at'),
     /** When staff checked them in. */
     cameAt: timestamp('came_at'),
     /** They came without a spot, and staff gave them one at the door. */
     walkIn: integer('walk_in', { mode: 'boolean' }).notNull().default(false),
-    /** Staff gave them the spot before the start, so staff can take it back. */
+    /** Staff gave them the spot before the start. */
     added: integer({ mode: 'boolean' }).notNull().default(false),
     /** Cancelled after the cutoff, so it still counts toward the member's weekly limit or pack. */
     counts: integer({ mode: 'boolean' }).notNull().default(false),

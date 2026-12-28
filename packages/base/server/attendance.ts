@@ -95,7 +95,7 @@ export async function addWalkIn(db: D1Database, sessionId: number, memberId: str
       .prepare(
         `INSERT INTO booking (session_id, member_id, status, created_at, came_at, reminded_at, walk_in, pack_id)
          SELECT s.id, m.id, 'booked', ?4, ?4, ?4, 1, ${paidWith('m.id', 's')} FROM session s JOIN member m ON m.id = ?3
-         WHERE s.id = ?1 AND s.host_id IS NOT m.id AND ${open}
+         WHERE s.id = ?1 AND s.host_id IS NOT m.id AND NOT m.removed AND ${open}
          ON CONFLICT DO NOTHING`,
       )
       .bind(...values),

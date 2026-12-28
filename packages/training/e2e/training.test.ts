@@ -24,6 +24,8 @@ test('a member asks for a time, the coach confirms it, and the member cancels', 
   await visit(page, 'a member', '/schedule');
   // Already booked in the demo, among the classes.
   await expect(entries(page)).toHaveCount(1);
+  // It came from a pack, so it matters until when it can be cancelled.
+  await expect(entries(page).locator('..')).toContainText(/Cancel by|left\sto\scancel/);
   await shot(page, 'training-schedule');
   await page.getByRole('link', { name: 'Book training' }).click();
   await expect(page.getByRole('heading', { name: 'Training', level: 1 })).toBeVisible();

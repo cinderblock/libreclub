@@ -1,7 +1,7 @@
 import type { Module } from '@libreclub/base/server/module';
 import { clearDemo, fillDemo } from './server/demo';
 import { trainingNotices } from './server/tell';
-import { coachesFor, trainingOf, trainingPacks, upcomingOf } from './server/training';
+import { coachesFor, comingUp, lockOf, trainingOf, trainingPacks, upcomingOf } from './server/training';
 
 /** Time with one of the hosts, for one person or a few together. */
 export default {
@@ -17,8 +17,10 @@ export default {
     const coaches = await coachesFor(d1, viewer.id);
     return coaches.length > 0 ? [{ to: '/training', label: 'Book training' }] : [];
   },
+  comingUp,
   async scheduleEntries({ d1, club }, viewer, from, until) {
-    const training = await trainingOf(d1, viewer.id, from, until, new Date());
+    const now = new Date();
+    const training = await trainingOf(d1, viewer.id, from, until, now);
     return training.map(row => {
       const giving = row.coachId === viewer.id;
       const more = giving && row.people > 1 ? ` and ${row.people - 1} more` : '';
@@ -35,6 +37,7 @@ export default {
               ? `You’re the ${club.words.host.one}`
               : 'Booked',
         settled: row.status === 'booked',
+        lock: lockOf(viewer, club, row, now),
         to: giving ? '/manage/training' : '/training',
         localDate: row.localDate,
         startsAt: row.startsAt,

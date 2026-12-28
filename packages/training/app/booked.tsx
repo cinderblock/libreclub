@@ -1,6 +1,7 @@
 import { Alert, Badge, Button, Card, Group, Stack, Text } from '@mantine/core';
 import { Lock } from '@libreclub/base/app/week';
 import { unbroken } from '@libreclub/base/app/words';
+import type { Lock as LockTerms } from '@libreclub/base/server/module';
 import { sessionTime } from '@libreclub/base/server/time';
 import { useState } from 'react';
 import { useFetcher } from 'react-router';
@@ -9,10 +10,8 @@ import type { Booked } from '../server/training';
 export interface Shown extends Pick<Booked, 'id' | 'coach' | 'member' | 'people' | 'note' | 'status' | 'pack'> {
   /** Whether cancelling now would still use up their pack. */
   late: boolean;
-  /** For the member: the last moment to cancel and get it back in their pack, for reading. */
-  cancelBy?: string | null;
-  /** How long that was away when the page was made. */
-  msLeft?: number | null;
+  /** For the member: until when they can cancel and get it back in their pack. */
+  lock?: LockTerms | null;
   day: string;
   start: string;
   end: string;
@@ -63,9 +62,7 @@ export function BookedCard({ row, giving, others = false }: { row: Shown; giving
           {giving ? `From their pack: ${row.pack}` : `From your pack: ${row.pack}`}
         </Text>
       )}
-      {row.cancelBy && typeof row.msLeft === 'number' && (
-        <Lock late={row.late} cancelBy={row.cancelBy} msLeft={row.msLeft} />
-      )}
+      {row.lock && <Lock {...row.lock} />}
       {row.note && (
         <Text size="sm" c="dimmed" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
           {giving ? '' : 'You wrote: '}“{row.note}”

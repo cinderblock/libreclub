@@ -132,11 +132,11 @@ export async function tellTakenOff(
   await tell(app, [memberId], {
     kind: 'added',
     title: `No longer booked: ${title}`,
-    body: `${when}. ${by.name} took you off.${waiting ? ' You’re back on the waitlist.' : ''}`,
+    body: `${when}. ${by.name} took you off.${waiting ? ' You’re back on the waitlist.' : ''} It doesn’t count against you.`,
     path,
     email: {
       subject: `No longer booked: ${title}, ${when}`,
-      text: `${by.name} took you off ${title} at ${app.club.name} on ${when}.${waiting ? " You're back on the waitlist." : ''}\n\nSee it here:\n${url}`,
+      text: `${by.name} took you off ${title} at ${app.club.name} on ${when}.${waiting ? " You're back on the waitlist." : ''} It doesn't count against you.\n\nSee it here:\n${url}`,
     },
   });
 }

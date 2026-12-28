@@ -1,6 +1,6 @@
-import { Button, Checkbox, Stack, Text, Title } from '@mantine/core';
+import { Button, Checkbox, Group, Stack, Text, Title } from '@mantine/core';
 import { useFetcher } from 'react-router';
-import { AddPerson, type Other } from './add-person';
+import { AddPerson, TakeOff, type Other } from './add-person';
 import { unbroken } from './words';
 
 export interface Expected {
@@ -13,11 +13,13 @@ export interface Expected {
 
 type Answer = { problem?: string };
 
-function PersonCheck({ person }: { person: Expected }) {
+function PersonCheck({ person, started }: { person: Expected; started: boolean }) {
   const fetcher = useFetcher<Answer>();
   const sent = fetcher.formData?.get('came');
-  return (
+  const box = (
     <Checkbox
+      flex={1}
+      miw="10rem"
       size="md"
       py={10}
       // The whole row is something to tap.
@@ -32,6 +34,12 @@ function PersonCheck({ person }: { person: Expected }) {
         )
       }
     />
+  );
+  return (
+    <Group gap="xs">
+      {box}
+      {!started && !person.came && <TakeOff id={person.id} name={person.name} />}
+    </Group>
   );
 }
 
@@ -67,7 +75,7 @@ export function CheckIn({
       </Text>
       <Stack gap={0} my="xs">
         {people.map(person => (
-          <PersonCheck key={person.id} person={person} />
+          <PersonCheck key={person.id} person={person} started={started} />
         ))}
       </Stack>
       <AddPerson others={others} ahead={false} />

@@ -96,11 +96,24 @@ test('a coach adds people to a full class ahead of time, and can take them off',
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await shot(page, 'add-ahead');
 
-  // Only people staff added can be taken off.
-  await expect(page.getByRole('button', { name: /^Take .* off$/ })).toHaveCount(2);
-  await page.getByRole('button', { name: 'Take Morgan Reyes off' }).click();
-  await page.getByRole('button', { name: 'Take Sam Visitor off' }).click();
+  const yes = page.getByRole('button', { name: 'Yes, take off' });
+  for (const name of ['Morgan Reyes', 'Sam Visitor']) {
+    await page.getByRole('button', { name: `Take ${name} off` }).click();
+    await yes.click();
+    await expect(page.getByText(`Took ${name.replace(' ', '\u00a0')} off.`).first()).toBeVisible();
+  }
   await expect(count).toHaveText(`Booked (${before})`);
+  // A slip of the finger, on someone who booked by themselves.
+  const booked1 = page.getByRole('button', { name: /^Take .* off$/ }).first();
+  const slip = /^Take (.*) off$/.exec((await booked1.getAttribute('aria-label'))!)![1]!;
+  await booked1.click();
+  await shot(page, 'take-off');
+  await yes.click();
+  await expect(page.getByRole('heading', { name: 'Taken off (3)' })).toBeVisible();
+  await shot(page, 'taken-off');
+  await page.getByRole('button', { name: `Put ${slip} back` }).click();
+  await expect(page.getByRole('heading', { name: 'Taken off (2)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Take ${slip} off` })).toBeVisible();
   // The visitor can be picked by name now, and staff can make them a member.
   await page.getByRole('combobox', { name: 'Add someone' }).fill('Sam V');
   await expect(page.getByRole('option', { name: 'Sam Visitor (visitor)' })).toBeVisible();
@@ -116,6 +129,31 @@ test('a coach adds people to a full class ahead of time, and can take them off',
   await page.getByText('Unlimited', { exact: true }).last().click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Visitors' })).toHaveCount(0);
+
+  // One who only came once.
+  await page.goBack();
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: 'Add a visitor' }).click();
+  await page.getByLabel('Visitor’s name').fill('Kim Once');
+  await page.getByRole('button', { name: 'Add visitor' }).click();
+  await expect(page.getByText(/^Added Kim\sOnce\./)).toBeVisible();
+  const session = page.url();
+  await page.goto('/manage/members');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: 'Remove Kim Once' }).click();
+  await page.getByRole('button', { name: 'Yes, remove' }).click();
+  await expect(page.getByRole('alert')).toContainText('Take them off it');
+  await shot(page, 'remove-visitor');
+  await page.goto(session);
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: 'Take Kim Once off' }).click();
+  await yes.click();
+  await expect(page.getByRole('button', { name: 'Put Kim Once back' })).toBeVisible();
+  await page.goto('/manage/members');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: 'Remove Kim Once' }).click();
+  await page.getByRole('button', { name: 'Yes, remove' }).click();
+  await expect(page.getByText('Kim Once')).toHaveCount(0);
 });
 
 test('a coach checks in someone who didn’t book, and can take it back', async ({ page }) => {

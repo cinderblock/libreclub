@@ -29,6 +29,7 @@ import {
   afterPaid,
   CancelBy,
   CancelRule,
+  Lock,
   StopBar,
   useWeeks,
   WeekBar,
@@ -543,6 +544,7 @@ function EntryCard({ entry }: { entry: Entry }) {
             {entry.standing}
           </Badge>
         )}
+        {!entry.ended && entry.lock && <Lock {...entry.lock} />}
       </div>
     </Card>
   );

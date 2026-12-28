@@ -17,7 +17,7 @@ import { useState } from 'react';
 import { data, Form, Link, useNavigation } from 'react-router';
 import { cancelTerms, packTerms, takenAt, weeksBetween } from '../../server/allowance';
 import { addWalkIn, CHECK_IN_EARLY, checkIn, setNobodyCame } from '../../server/attendance';
-import { addAhead, promotes, setCapacity, takeOff } from '../../server/booking';
+import { addAhead, isTakenOff, promotes, putBack, setCapacity, takeOff } from '../../server/booking';
 import { appContext } from '../../server/context';
 import { realEmail } from '../../server/no-email';
 import { tellAdded, tellCancelled, tellFeedback, tellIfEnough, tellMoved, tellTakenOff } from '../../server/notify';
@@ -27,7 +27,7 @@ import { clubToday } from '../../server/schedule';
 import { longDate, sessionTime, zoneName } from '../../server/time';
 import { isStaff, requireStaff, viewerContext } from '../../server/viewer';
 import { addVisitor, visitorSchema } from '../../server/visitors';
-import { AddPerson, TakeOff, type AddAnswer, type Other } from '../add-person';
+import { AddPerson, ListNews, TakenOff, TakeOff, type AddAnswer, type ListAnswer, type Other } from '../add-person';
 import { BookButton, Standing, useBooking } from '../booking';
 import { CheckIn } from '../check-in';
 import { ListMotion } from '../list-motion';
@@ -48,7 +48,6 @@ interface Place {
   showOnLists: number;
   came: number;
   walkIn: number;
-  added: number;
 }
 
 export const meta: Route.MetaFunction = ({ loaderData, matches }) =>
@@ -97,7 +96,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const { results: places } = await d1
     .prepare(
       `SELECT b.key, b.member_id AS memberId, u.name, b.status, m.show_on_lists AS showOnLists,
-         b.came_at IS NOT NULL AS came, b.walk_in AS walkIn, b.added
+         b.came_at IS NOT NULL AS came, b.walk_in AS walkIn
        FROM (SELECT *, row_number() OVER (ORDER BY id) AS key FROM booking WHERE session_id = ?) b
          JOIN auth_user u ON u.id = b.member_id JOIN member m ON m.id = b.member_id
        WHERE b.status <> 'cancelled' ORDER BY b.key`,
@@ -117,7 +116,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
           key: place.key,
           name: staff || you || place.showOnLists ? place.name : null,
           you,
-          ...(staff && open && status === 'booked' && place.added && { added: place.memberId }),
+          ...(staff && open && status === 'booked' && { id: place.memberId }),
         };
       });
   const booked = list('booked');
@@ -186,6 +185,8 @@ export async function loader({ context, params }: Route.LoaderArgs) {
           started: row.startsAt <= now,
         }
       : null,
+    /** For staff, who they can put back. */
+    takenOff: staff && open ? await takenOff(d1, row.id) : [],
     /** For staff, who they can add. */
     others: checkingIn || (staff && open) ? await withoutSpot(d1, row.id, club.timeZone) : [],
     viewerName: viewer.name,
@@ -194,13 +195,24 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   };
 }
 
+async function takenOff(db: D1Database, sessionId: number) {
+  const { results } = await db
+    .prepare(
+      `SELECT m.id, u.name FROM booking b JOIN member m ON m.id = b.member_id JOIN auth_user u ON u.id = m.id
+       WHERE b.session_id = ? AND ${isTakenOff('b')} AND NOT m.removed ORDER BY b.taken_off_at`,
+    )
+    .bind(sessionId)
+    .all<{ id: string; name: string }>();
+  return results;
+}
+
 /** Everyone who could get a spot from staff. */
 async function withoutSpot(db: D1Database, sessionId: number, timeZone: string): Promise<Other[]> {
   const { results } = await db
     .prepare(
       `SELECT m.id, u.name, u.email, m.visitor, m.created_at AS createdAt FROM member m JOIN auth_user u ON u.id = m.id
        WHERE m.id NOT IN (SELECT member_id FROM booking WHERE session_id = ?1 AND status = 'booked')
-         AND m.id IS NOT (SELECT host_id FROM session WHERE id = ?1)
+         AND m.id IS NOT (SELECT host_id FROM session WHERE id = ?1) AND NOT m.removed
        ORDER BY u.name COLLATE NOCASE`,
     )
     .bind(sessionId)
@@ -215,7 +227,8 @@ async function withoutSpot(db: D1Database, sessionId: number, timeZone: string):
   }));
 }
 
-const answer = (part: AddAnswer & { saved?: { promoted: number; offered: number }; thanked?: boolean }) => part;
+const answer = (part: AddAnswer & ListAnswer & { saved?: { promoted: number; offered: number }; thanked?: boolean }) =>
+  part;
 
 export async function action({ context, params, request }: Route.ActionArgs) {
   const app = context.get(appContext);
@@ -274,7 +287,21 @@ export async function action({ context, params, request }: Route.ActionArgs) {
       const { done, waiting, ...moved } = await takeOff(app.d1, id, member, now);
       if (!done) return answer({ problem: 'They can’t be taken off any more. Reload the page and look again.' });
       app.waitUntil(Promise.all([tellTakenOff(app, id, member, { by: viewer, waiting }), tellMoved(app, id, moved)]));
-      return answer({});
+      return answer({
+        changed: {
+          name: String(form.get('name')),
+          to: waiting ? 'waitlist' : 'off',
+          promoted: moved.promoted.length,
+          offered: moved.offered.length,
+        },
+      });
+    }
+    case 'put-back': {
+      const member = String(form.get('member'));
+      if (!(await putBack(app.d1, id, member, now)))
+        return answer({ problem: 'They can’t be put back any more. Reload the page and look again.' });
+      app.waitUntil(Promise.all([tellAdded(app, id, member, viewer), tellIfEnough(app, id, now)]));
+      return answer({ changed: { name: String(form.get('name')), to: 'booked', promoted: 0, offered: 0 } });
     }
     case 'nobody-came': {
       const done = await setNobodyCame(app.d1, id, form.get('nobody') === 'yes', now);
@@ -319,8 +346,8 @@ function PersonItem({ person, pending }: { person: Person; pending: boolean }) {
       opacity={person.you && pending ? 0.65 : 1}
       style={{ transition: 'opacity 150ms' }}
     >
-      {person.name === null ? 'Name not shared' : unbroken(person.name)}
-      {person.added && <TakeOff id={person.added} name={person.name!} />}
+      <span>{person.name === null ? 'Name not shared' : unbroken(person.name)}</span>
+      {person.id && <TakeOff id={person.id} name={person.name!} />}
     </List.Item>
   );
 }
@@ -334,7 +361,7 @@ function Booked({ people, hidden, pending }: { people: Person[]; hidden: number;
       <Title order={2} size="h4" data-motion="booked">
         Booked ({total})
       </Title>
-      <List>
+      <List spacing={people.some(person => person.id) ? 'xs' : undefined}>
         {people.map(person => (
           <PersonItem key={mark(person)} person={person} pending={pending} />
         ))}
@@ -468,12 +495,14 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
         </Anchor>
       ))}
       {attended && <Feedback thanked={Boolean(actionData?.thanked)} />}
+      {staff && open && <ListNews />}
       {loaderData.checkIn ? (
         <CheckIn {...loaderData.checkIn} others={loaderData.others} />
       ) : (
         <Booked people={people.booked} hidden={people.hidden} pending={booking.pending} />
       )}
       <Waitlist people={people.waitlisted} pending={booking.pending} />
+      <TakenOff people={loaderData.takenOff} />
       {staff && open && !loaderData.checkIn && <AddPerson others={loaderData.others} ahead />}
       {staff && open && (
         <Card withBorder data-motion="staff">

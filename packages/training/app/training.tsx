@@ -1,7 +1,7 @@
 import { pageTitle, useClub } from '@libreclub/base/app/root';
 import { MyPacks } from '@libreclub/base/app/packs';
 import { capitalize, hoursLong, unbroken } from '@libreclub/base/app/words';
-import { cancelTerms, pastCutoffAt } from '@libreclub/base/server/allowance';
+import { pastCutoffAt } from '@libreclub/base/server/allowance';
 import { GRACE_MINUTES } from '@libreclub/base/server/grace';
 import { appContext } from '@libreclub/base/server/context';
 import { isUsable, needsPack, packFor, usablePacks } from '@libreclub/base/server/packs';
@@ -21,7 +21,7 @@ import {
 } from 'react-router';
 import { z } from 'zod';
 import { tellTraining } from '../server/tell';
-import { ask, cancel, coachesFor, openings, trainingPacks, upcomingOf } from '../server/training';
+import { ask, cancel, coachesFor, lockOf, openings, trainingPacks, upcomingOf } from '../server/training';
 import { BookedList, readId, toShown, type Answer } from './booked';
 
 export const meta: MetaFunction = ({ matches }) => pageTitle(matches, 'Training');
@@ -51,13 +51,7 @@ export async function loader({ context, url }: LoaderFunctionArgs) {
     chosen,
     upcoming: upcoming
       .filter(row => row.memberId === viewer.id)
-      .map(row => {
-        const terms = { ...row, mine: 'booked', counted: 0, freeCancel: null, fromPack: true };
-        const { cancelBy, msLeft } = cancelTerms(viewer, club, terms, now.getTime());
-        const shown = toShown(row, club.timeZone);
-        // A request can be taken back any time before it's confirmed.
-        return row.status === 'booked' && row.pack !== null ? { ...shown, cancelBy, msLeft } : shown;
-      }),
+      .map(row => ({ ...toShown(row, club.timeZone), lock: lockOf(viewer, club, row, now) })),
     /** Whether there are open times, but only after their packs end. */
     packsEndFirst: days.length > 0 && covered.length === 0,
     days: covered.map(({ date, times }) => {

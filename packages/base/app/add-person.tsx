@@ -1,6 +1,6 @@
-import { Alert, Button, Group, Select, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Group, List, Select, Stack, Text, TextInput, Title, VisuallyHidden } from '@mantine/core';
 import { useState } from 'react';
-import { useFetcher } from 'react-router';
+import { useFetcher, useParams } from 'react-router';
 import type { Added } from '../server/attendance';
 import { useClub } from './root';
 import { unbroken } from './words';
@@ -134,26 +134,131 @@ export function AddPerson({ others, ahead }: { others: Other[]; ahead: boolean }
   );
 }
 
-/** For staff, next to someone they added. */
-export function TakeOff({ id, name }: { id: string; name: string }) {
-  const fetcher = useFetcher<AddAnswer>();
+interface Named {
+  id: string;
+  name: string;
+}
+
+/** What the server answers when staff take someone off, or put them back. */
+export interface ListAnswer {
+  problem?: string;
+  changed?: { name: string; to: 'off' | 'waitlist' | 'booked'; promoted: number; offered: number };
+}
+
+/** Shared by everyone on the page's lists, because whoever's button it was moves to another list. */
+const useListChange = () => useFetcher<ListAnswer>({ key: `lists-${useParams().id}` });
+
+/** What just happened to the lists, above them. */
+export function ListNews() {
+  const { state, data } = useListChange();
+  if (state === 'idle' && data?.problem)
+    return (
+      <Alert color="red" role="alert">
+        {data.problem}
+      </Alert>
+    );
+  const changed = state === 'idle' ? data?.changed : undefined;
+  const said = changed && [
+    changed.to === 'booked'
+      ? `${unbroken(changed.name)} is booked again.`
+      : `Took ${unbroken(changed.name)} off.${changed.to === 'waitlist' ? ' They’re back on the waitlist.' : ''}`,
+    changed.promoted > 0 &&
+      `${changed.promoted} ${changed.promoted === 1 ? 'person' : 'people'} moved off the waitlist.`,
+    changed.offered > 0 && 'Everyone waiting has been told there’s a spot.',
+  ];
+  const text = said?.filter(Boolean).join(' ');
   return (
     <>
+      {text && (
+        <Text size="sm" aria-hidden>
+          {text}
+        </Text>
+      )}
+      <VisuallyHidden role="status">{text}</VisuallyHidden>
+    </>
+  );
+}
+
+/** For staff, next to someone with a spot. It asks first, because other people hear about it right away. */
+export function TakeOff({ id, name }: Named) {
+  const fetcher = useListChange();
+  const [asking, setAsking] = useState(false);
+  const busy = fetcher.state !== 'idle';
+  if (!asking)
+    return (
       <Button
         size="compact-sm"
         variant="subtle"
+        color="red"
         ml="xs"
         aria-label={`Take ${name} off`}
-        loading={fetcher.state !== 'idle'}
-        onClick={() => void fetcher.submit({ intent: 'take-off', member: id }, { method: 'post' })}
+        onClick={() => setAsking(true)}
       >
         Take off
       </Button>
-      {fetcher.state === 'idle' && fetcher.data?.problem && (
-        <Text span size="sm" c="red" role="alert" ml="xs">
-          {fetcher.data.problem}
-        </Text>
-      )}
-    </>
+    );
+  return (
+    <Stack gap="xs" w="100%" mb="sm">
+      <Text size="sm">
+        They’ll be told, and it won’t count against them. If anyone is waiting, the spot goes to the waitlist.
+      </Text>
+      <Group gap="xs">
+        <Button
+          size="xs"
+          color="red"
+          loading={busy && fetcher.formData?.get('member') === id}
+          disabled={busy}
+          onClick={() => void fetcher.submit({ intent: 'take-off', member: id, name }, { method: 'post' })}
+        >
+          Yes, take off
+        </Button>
+        <Button size="xs" variant="default" onClick={() => setAsking(false)}>
+          Keep
+        </Button>
+      </Group>
+    </Stack>
+  );
+}
+
+function PutBack({ id, name }: Named) {
+  const fetcher = useListChange();
+  const busy = fetcher.state !== 'idle';
+  return (
+    <Button
+      size="compact-sm"
+      variant="subtle"
+      ml="xs"
+      aria-label={`Put ${name} back`}
+      loading={busy && fetcher.formData?.get('member') === id}
+      disabled={busy}
+      onClick={() => void fetcher.submit({ intent: 'put-back', member: id, name }, { method: 'post' })}
+    >
+      Put back
+    </Button>
+  );
+}
+
+/** For staff, until the start: who was taken off, in case that was a mistake. */
+export function TakenOff({ people }: { people: Named[] }) {
+  if (people.length === 0) return null;
+  return (
+    <section data-motion="taken-off">
+      <Title order={2} size="h4">
+        Taken off ({people.length})
+      </Title>
+      <Text size="sm" c="dimmed">
+        Only staff see this. You can put them back until it starts, even if it’s full.
+      </Text>
+      <List spacing="xs" mt="xs">
+        {people.map(({ id, name }) => (
+          <List.Item key={id}>
+            <Text span c="dimmed" td="line-through">
+              {unbroken(name)}
+            </Text>
+            <PutBack id={id} name={name} />
+          </List.Item>
+        ))}
+      </List>
+    </section>
   );
 }

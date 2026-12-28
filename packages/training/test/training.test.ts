@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { packsOf, removePack } from '../../base/server/packs';
+import { removeVisitor } from '../../base/server/visitors';
 import { addMembers, addSession, NOW } from '../../base/test/helpers';
 import {
   addDayOff,
@@ -255,4 +256,12 @@ describe('hours', () => {
     await set({ offers: false });
     expect(await coachesFor(db, 'ana')).toEqual([]);
   });
+});
+
+it('keeps a visitor from being removed while they have training ahead', async () => {
+  await db.prepare(`UPDATE member SET visitor = 1 WHERE id = 'ana'`).run();
+  const { id } = (await book())!;
+  expect(await removeVisitor(db, 'ana', NOW)).toBe(false);
+  await cancel(db, id, 'ana', NOW);
+  expect(await removeVisitor(db, 'ana', NOW)).toBe(true);
 });

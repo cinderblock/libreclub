@@ -1,9 +1,9 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { addWalkIn, checkIn } from '../server/attendance';
-import { addAhead, beforeCancelling, book, cancelBooking, takeOff } from '../server/booking';
+import { addAhead, beforeCancelling, book, cancelBooking, putBack, takeOff } from '../server/booking';
 import { realEmail } from '../server/no-email';
-import { addVisitor, giveEmail, visitorSchema } from '../server/visitors';
+import { addVisitor, giveEmail, removeVisitor, visitorSchema } from '../server/visitors';
 import { addMembers, addSession, NOW, statuses } from './helpers';
 
 const db = env.DB;
@@ -62,8 +62,7 @@ describe('adding someone ahead', () => {
     expect(await addAhead(db, id, 'b', NOW)).toBe(null);
   });
 
-  it('takes off only people staff added, before the start, who aren’t there yet', async () => {
-    expect(await takeOff(db, id, 'a', NOW)).toMatchObject({ done: false });
+  it('takes off only people with a spot, before the start, who aren’t there yet', async () => {
     expect(await takeOff(db, id, 'b', NOW)).toMatchObject({ done: false });
     await addAhead(db, id, 'c', NOW);
     expect(await takeOff(db, id, 'c', hours(48))).toMatchObject({ done: false });
@@ -90,6 +89,44 @@ describe('adding someone ahead', () => {
     await addAhead(db, id, 'b', NOW);
     await cancelBooking(db, id, 'b', hours(45));
     expect(await one(`SELECT counts FROM booking WHERE member_id = 'b'`)).toEqual({ counts: 1 });
+  });
+});
+
+describe('taking off someone who booked', () => {
+  it('gives their spot away, and can be undone when it’s full again', async () => {
+    expect(await takeOff(db, id, 'a', NOW)).toMatchObject({ done: true, waiting: false, promoted: ['b'] });
+    expect(await statuses(id)).toEqual({ b: 'booked' });
+    expect(await putBack(db, id, 'a', NOW)).toBe(true);
+    expect(await statuses(id)).toEqual({ a: 'booked', b: 'booked' });
+    expect(await putBack(db, id, 'a', NOW)).toBe(false);
+  });
+
+  it('never counts against them, and gives back what it cost', async () => {
+    await db.prepare(`UPDATE member SET weekly_limit = 1 WHERE id = 'a'`).run();
+    const other = await addSession(5, hours(60));
+    await takeOff(db, id, 'a', hours(47));
+    expect(await one(`SELECT counts, gave_up_spot FROM booking WHERE member_id = 'a'`)).toEqual({
+      counts: 0,
+      gave_up_spot: 0,
+    });
+    expect(await book(db, other, 'a', hours(47))).toMatchObject({ ok: true });
+    // Nobody asked them, and it's past the cutoff.
+    expect(await putBack(db, id, 'a', hours(47))).toBe(true);
+    expect(await one(`SELECT free_cancel FROM booking WHERE member_id = 'a' AND session_id = ?`, id)).toEqual({
+      free_cancel: 1,
+    });
+  });
+
+  it('can’t be undone once it starts, or once they’ve done something themselves', async () => {
+    await takeOff(db, id, 'a', NOW);
+    expect(await putBack(db, id, 'a', hours(48))).toBe(false);
+    await book(db, id, 'a', NOW);
+    expect(await putBack(db, id, 'a', NOW)).toBe(false);
+    await cancelBooking(db, id, 'a', NOW);
+    expect(await putBack(db, id, 'a', NOW)).toBe(false);
+    // Nor for someone who left by themselves.
+    await cancelBooking(db, id, 'b', NOW);
+    expect(await putBack(db, id, 'b', NOW)).toBe(false);
   });
 });
 
@@ -132,6 +169,31 @@ describe('visitors', () => {
     expect(await giveEmail(db, sam!.id, 'sam@example.com')).toBe(true);
     expect(await giveEmail(db, sam!.id, 'other@example.com')).toBe(false);
     expect(await giveEmail(db, 'a', 'other@example.com')).toBe(false);
+  });
+
+  it('can be removed when nothing is coming up, which erases who they were', async () => {
+    const sam = (await addVisitor(db, id, { name: 'Sam', email: 'sam@example.com' }))!.id;
+    await addAhead(db, id, sam, NOW);
+    expect(await removeVisitor(db, sam, NOW)).toBe(false);
+    expect(await removeVisitor(db, 'c', NOW)).toBe(false);
+    expect(await one(`SELECT name FROM auth_user WHERE id = ?`, sam)).toEqual({ name: 'Sam' });
+    await db
+      .prepare(`INSERT INTO auth_session (id, token, user_id, expires_at) VALUES ('s', 's', ?, 1)`)
+      .bind(sam)
+      .run();
+    const over = hours(50);
+    expect(await removeVisitor(db, sam, over)).toBe(true);
+    expect(await removeVisitor(db, sam, over)).toBe(false);
+    const { name, email } = (await one(`SELECT name, email FROM auth_user WHERE id = ?`, sam)) as {
+      name: string;
+      email: string;
+    };
+    expect(name).toBe('Former visitor');
+    expect(realEmail(email)).toBe(null);
+    expect(await one(`SELECT count(*) AS n FROM auth_session`)).toEqual({ n: 0 });
+    // They still count as having been there, and the address is free.
+    expect(await statuses(id)).toMatchObject({ [sam]: 'booked' });
+    expect(await addVisitor(db, id, { name: 'Sam', email: 'sam@example.com' })).toMatchObject({ known: false });
   });
 
   it('are read from a form where the email address can be empty', () => {

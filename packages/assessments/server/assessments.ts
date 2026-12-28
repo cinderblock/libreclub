@@ -117,7 +117,8 @@ export async function everyone(db: D1Database): Promise<Person[]> {
   const { results } = await db
     .prepare(
       `SELECT m.id, u.name, max(a.local_date) AS last FROM member m JOIN auth_user u ON u.id = m.id
-       LEFT JOIN assessment a ON a.member_id = m.id GROUP BY m.id ORDER BY u.name COLLATE NOCASE`,
+       LEFT JOIN assessment a ON a.member_id = m.id
+       WHERE NOT m.removed GROUP BY m.id ORDER BY u.name COLLATE NOCASE`,
     )
     .all<Person>();
   return results;

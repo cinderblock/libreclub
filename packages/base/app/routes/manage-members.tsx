@@ -23,7 +23,7 @@ import { isUsable, packsOf, packTypes, packKinds, showPack } from '../../server/
 import { clubToday } from '../../server/schedule';
 import { authUser, member, roles, type Role } from '../../server/schema';
 import { requireStaff, viewerContext } from '../../server/viewer';
-import { emailAddress, giveEmail, personName } from '../../server/visitors';
+import { emailAddress, giveEmail, personName, removeVisitor } from '../../server/visitors';
 import { useFormKey } from '../form-key';
 import { MemberPacks } from '../packs';
 import { pageTitle, useClub } from '../root';
@@ -49,6 +49,7 @@ export async function loader({ context }: Route.LoaderArgs) {
     })
     .from(member)
     .innerJoin(authUser, eq(authUser.id, member.id))
+    .where(eq(member.removed, false))
     .orderBy(asc(member.visitor), authUser.name);
   const today = clubToday(club.timeZone, now);
   const packs = Map.groupBy(await packsOf(d1, null, now), pack => pack.memberId);
@@ -133,6 +134,13 @@ export async function action({ context, request }: Route.ActionArgs) {
       const { id, email } = parsed.data;
       if (!(await giveEmail(app.d1, id, email)))
         return data({ problem: `${email} already belongs to someone.`, added: undefined }, { status: 400 });
+      return { problem: undefined, added: undefined };
+    }
+    case 'remove': {
+      if (!(await removeVisitor(app.d1, String(form.get('id')), new Date()))) {
+        const problem = 'They still have something coming up. Take them off it, or try again once it’s over.';
+        return data({ problem, added: undefined }, { status: 400 });
+      }
       return { problem: undefined, added: undefined };
     }
     case 'week': {
@@ -368,6 +376,56 @@ function AddEmail({ id, name }: { id: string; name: string }) {
   );
 }
 
+function RemoveVisitor({ id, name }: { id: string; name: string }) {
+  const fetcher = useFetcher<typeof action>();
+  const { words } = useClub();
+  const [asking, setAsking] = useState(false);
+  /** The answer from before it was closed. */
+  const [seen, setSeen] = useState(fetcher.data);
+  if (!asking)
+    return (
+      <Button
+        size="compact-sm"
+        variant="subtle"
+        color="red"
+        aria-label={`Remove ${name}`}
+        onClick={() => setAsking(true)}
+      >
+        Remove visitor
+      </Button>
+    );
+  return (
+    <fetcher.Form method="post">
+      <input type="hidden" name="id" value={id} />
+      <Stack gap="xs" mt="xs">
+        <Text size="sm">
+          Remove {unbroken(name)}? This erases their name and email for good. Past {words.session.many} still count
+          them, as “Former visitor”.
+        </Text>
+        {fetcher.state === 'idle' && fetcher.data !== seen && fetcher.data?.problem && (
+          <Alert color="red" role="alert">
+            {fetcher.data.problem}
+          </Alert>
+        )}
+        <Group gap="xs">
+          <Button type="submit" name="intent" value="remove" color="red" loading={fetcher.state !== 'idle'}>
+            Yes, remove
+          </Button>
+          <Button
+            variant="default"
+            onClick={() => {
+              setAsking(false);
+              setSeen(fetcher.data);
+            }}
+          >
+            Keep them
+          </Button>
+        </Group>
+      </Stack>
+    </fetcher.Form>
+  );
+}
+
 export default function ManageMembers({ loaderData, actionData }: Route.ComponentProps) {
   const { people, types, today, viewer } = loaderData;
   const { words } = useClub();
@@ -437,6 +495,7 @@ export default function ManageMembers({ loaderData, actionData }: Route.Componen
                 finished={person.finished}
                 unlimited={person.weeklyLimit === null && person.paidThrough === null}
               />
+              {person.visitor && <RemoveVisitor id={person.id} name={person.name} />}
             </Box>
           </Card>
         </Fragment>
