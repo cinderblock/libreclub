@@ -146,7 +146,11 @@ Cameron's request (2026-12-27): assessments that hosts manage, linked to the sca
 - **Staff type in the numbers** (weight, muscle, body fat, visceral fat level, all optional) and a note. The member sees both on `/assessments`, linked from **Me** once there's something to see.
 - **Only the member and staff see them.** The form asks staff to leave out medical details.
 - **Changes have no color,** because up or down isn't good or bad for everyone.
-- **The scale isn't linked yet.** `addAssessment` takes an `Entry` from anywhere, so a link only has to make one. How depends on the brand. InBody has two ways in: a file exported from the scale or its website, and a web API that sends each new result to us (its documentation is only open to approved accounts, <https://apiusa.lookinbody.com>).
+- **The scale isn't linked yet.** `addAssessment` takes an `Entry` from anywhere, so a link only has to make one. The first scale to support is the InBody 380. Its printout has all four of our measures: weight, SMM (our muscle), PBF (our body fat), and visceral fat level.
+  - **First: import its Excel file.** Its setup menu exports the saved results to a USB drive ([manual](https://inbodycanada.ca/wp-content/uploads/2024/03/InBody380_User_Manual_EN_B_240111.pdf)). The column names aren't documented, so the importer waits for a real export. Find columns by name, not position, and skip results already imported.
+  - **Later: automatic.** InBody's web API sends each new result to a webhook. The club needs a LookinBody Web account, a paid API subscription, and InBody's approval ([setup](https://lbwebfaq.inbodyusa.com/support/solutions/articles/69000848771-lb-web-integration-api-key-setup)). InBody also asks for our server's IP address, and Workers have no fixed one: ask InBody about that first.
+  - **Matching people:** the scale knows them by a member number or a mobile number, whichever the club chose. We keep neither, so staff match each ID to a member once and we remember it.
+  - Exports and printouts are health data: never commit a real one, and make up the numbers in tests.
 - **Not built:** goals, a movement checklist, reminders for the next one, and booking an assessment as training.
 
 ## Load speed
@@ -182,7 +186,7 @@ Cameron's request (2026-12-27): assessments that hosts manage, linked to the sca
 - [x] Gemini 4 Neon review of check-in, paid-through dates, and training (2026-12-27). Not taken: saving the "Members can book training with me" switch right away. A line under the hours says when booking is off instead.
 - [x] Checking in people who didn't book, workout cycles, and the assessments module (2026-12-27)
 - [x] Gemini 4 Neon review of those three (2026-12-27). Not taken: converting numbers already typed when staff switch units. The labels show the unit instead.
-- [ ] Link the scale to assessments. Needs its brand and model.
+- [ ] Link the scale to assessments: import an InBody 380's Excel export. Needs a real export, for its column names.
 - [ ] Passes or plans, such as 10 group sessions or 5 of training. Waiting for Cameron's answer.
 - [ ] Editing a series, one-off sessions
 - [ ] Removing or pausing a member, plans tracked by staff, photo, emergency contact
