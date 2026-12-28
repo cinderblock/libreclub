@@ -108,3 +108,14 @@ test('without a connection, the deployed site says so', async ({ page, context }
   await page.goto('/schedule');
   await expect(page.getByRole('heading')).toHaveText('No connection');
 });
+
+test('the app on a phone’s home screen has the club’s own icon', async ({ page, request }) => {
+  await page.goto('/schedule');
+  const icon = (await page.locator('link[rel=apple-touch-icon]').getAttribute('href'))!;
+  expect(icon).toMatch(/\/app-icon[^/]*\.png/);
+  // Not the one LibreClub falls back on.
+  expect(icon).not.toBe('/app-icon.png');
+  expect((await request.get(icon)).headers()['content-type']).toBe('image/png');
+  const { icons } = await (await request.get('/manifest.webmanifest')).json();
+  expect(icons.map(({ src }: { src: string }) => src)).toEqual([icon, icon]);
+});

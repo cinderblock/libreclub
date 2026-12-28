@@ -33,13 +33,19 @@ export interface Website {
   sections: Section[];
 }
 
+/** Addresses of a demo's own pictures, from importing them. All of them or none, or LibreClub's would fill the gaps. */
+type Pictures =
+  | {
+      logo: string;
+      icon: string;
+      /** For phones' home screens: a solid 512-pixel square PNG, with the logo inside the middle 80%. */
+      appIcon: string;
+    }
+  | { logo?: undefined; icon?: undefined; appIcon?: undefined };
+
 /** Everything that makes one demo different from another. See `demo/index.ts`. */
-export interface Demo {
+export type Demo = Pictures & {
   club: Omit<ClubSettings, 'offerMinutes' | 'cancelHours' | 'showPast'>;
-  /** Addresses of pictures, from importing them. */
-  logo?: string;
-  icon?: string;
-  appIcon?: string;
   series: {
     title: string;
     weekdays: number[];
@@ -52,4 +58,4 @@ export interface Demo {
   website?: Website;
   /** Marks a demo as not the club's own site: every page says so, and search engines are kept out. */
   unofficial?: { club: string; url: string };
-}
+};

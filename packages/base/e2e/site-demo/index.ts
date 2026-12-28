@@ -1,5 +1,6 @@
 /** A made-up club with every kind of section, for the browser tests. */
 import type { Demo } from '../../server/site';
+import appIcon from './app-icon.png?no-inline';
 import hall from './hall.svg?no-inline';
 import wall from './wall.jpg?w=480;960&format=avif;webp;jpg&as=picture';
 
@@ -11,6 +12,7 @@ export default {
   },
   logo: hall,
   icon: hall,
+  appIcon,
   // Closed on Sundays.
   series: [
     { title: 'Morning Wall', weekdays: [1, 2, 3, 4, 5, 6], startTime: '07:00', durationMinutes: 60, capacity: 6 },
