@@ -45,6 +45,7 @@ Also optional: staff write down a member's weight, muscle, body fat, and viscera
 - **Members see how they change** on a page of their own, linked from **Me**.
 - **Private:** only the member, hosts, and owners see them.
 - **From any scale:** staff type in the numbers it shows.
+- **From an InBody 380:** staff or members scan the QR code on the printed sheet, or choose a photo of it. The numbers are read in the browser, and nothing goes to InBody.
 
 ## Set it up for your club
 

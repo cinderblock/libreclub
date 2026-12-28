@@ -8,9 +8,7 @@ import {
   Anchor,
   Button,
   Card,
-  Chip,
   Group,
-  Input,
   NumberInput,
   Stack,
   Text,
@@ -38,8 +36,11 @@ import {
   usualUnit,
   type Assessment,
 } from '../server/assessments';
-import { measureKeys, measures, toTyped, units, type Unit } from '../server/measures';
+import type { Sheet } from '../server/inbody';
+import { measureKeys, measures, toStored, toTyped, type Measure, type Unit, type Values } from '../server/measures';
 import { AssessmentCard, PlainList, readDate, Trends } from './progress';
+import { DemoWarning, SheetScanner, SheetSource } from './scan';
+import { UnitPicker } from './unit';
 
 export const meta: MetaFunction<typeof loader> = ({ matches, loaderData }) =>
   pageTitle(matches, loaderData?.person.name ?? 'Assessments');
@@ -89,6 +90,7 @@ export async function action({ context, params, request }: ActionFunctionArgs) {
       ? data<Answer>({ saved: true })
       : refuse('This one is gone. Reload the page.');
   const added = await addAssessment(d1, member, viewer.id, entry);
+  if (!added && entry.scan) return refuse('This sheet was already added. Look for its day below.');
   if (!added) throw data(null, { status: 404 });
   return data<Answer>({ added });
 }
@@ -112,35 +114,83 @@ function EntryForm({
   // Not the shared unit, so that numbers fill back in as they were typed.
   const typedIn = assessment?.unit ?? unit;
   const [picked, setPicked] = useState(typedIn);
+  const [scanning, setScanning] = useState(false);
+  const [sheet, setSheet] = useState<Sheet>();
+  const typedFrom = (values: Values | undefined, unit: Unit) =>
+    Object.fromEntries(
+      measureKeys.map(key => [key, values?.[key] === undefined ? '' : toTyped(key, values[key], unit)]),
+    ) as Record<Measure, number | string>;
+  const [numbers, setNumbers] = useState(() => typedFrom(assessment?.values, typedIn));
+  const fillFrom = (read: Sheet | undefined) => {
+    setSheet(read);
+    setNumbers(typedFrom(read?.values, picked));
+  };
+  const pick = (next: Unit) => {
+    setPicked(next);
+    // Numbers someone typed stay, because they may have only noticed the unit now. A sheet's change, with corrections.
+    if (!sheet || next === picked) return;
+    const same = typedFrom(sheet.values, picked);
+    const change = (key: 'weight' | 'muscle') => {
+      const number = numbers[key];
+      if (number === '') return number;
+      return toTyped(key, number === same[key] ? sheet.values[key] : toStored(key, Number(number), picked), next);
+    };
+    setNumbers({ ...numbers, weight: change('weight'), muscle: change('muscle') });
+  };
   return (
     <fetcher.Form method="post">
       <Stack align="flex-start" gap="sm">
+        {!assessment &&
+          (scanning ? (
+            <SheetScanner
+              onRead={read => {
+                fillFrom(read);
+                setScanning(false);
+              }}
+              onCancel={() => setScanning(false)}
+            />
+          ) : (
+            <Group>
+              <Button
+                variant="light"
+                onClick={() => {
+                  // What went wrong with one sheet says nothing about the next.
+                  fetcher.reset();
+                  setScanning(true);
+                }}
+              >
+                {sheet ? 'Scan again' : 'Scan an InBody sheet'}
+              </Button>
+              {sheet && (
+                <Button variant="default" onClick={() => fillFrom(undefined)}>
+                  Clear the scan
+                </Button>
+              )}
+            </Group>
+          ))}
+        {sheet && (
+          <>
+            <SheetSource sheet={sheet} whose={`${unbroken(name)}’s`} />
+            <DemoWarning />
+            <input type="hidden" name="scan" value={sheet.taken} />
+          </>
+        )}
         <Group align="flex-end">
           <TextInput
+            key={sheet?.taken}
             label="Day"
             name="date"
             type="date"
             max={today}
-            defaultValue={assessment?.localDate ?? today}
+            defaultValue={sheet?.localDate ?? assessment?.localDate ?? today}
             required
             withAsterisk={false}
           />
-          <Input.Wrapper label="Weights in" labelElement="div" role="radiogroup" aria-label="Weights in">
-            <Chip.Group value={picked} onChange={value => setPicked(value as Unit)}>
-              <Group gap={6} h={36}>
-                {units.map(each => (
-                  <Chip key={each} name="unit" value={each}>
-                    {each}
-                  </Chip>
-                ))}
-              </Group>
-            </Chip.Group>
-          </Input.Wrapper>
+          <UnitPicker unit={picked} onPick={pick} />
         </Group>
         <Group align="flex-end">
           {measureKeys.map(measure => {
             const { label, kind, most } = measures[measure];
-            const value = assessment?.values[measure];
             return (
               <NumberInput
                 key={measure}
@@ -151,7 +201,8 @@ function EntryForm({
                 max={most}
                 hideControls
                 w={140}
-                defaultValue={value === undefined ? undefined : toTyped(measure, value, typedIn)}
+                value={numbers[measure]}
+                onChange={number => setNumbers(before => ({ ...before, [measure]: number }))}
               />
             );
           })}

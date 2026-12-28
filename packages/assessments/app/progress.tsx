@@ -101,12 +101,15 @@ export function Trends({ assessments, unit }: { assessments: Assessment[]; unit:
 
 /** One day's numbers and note. */
 export function AssessmentCard({
-  assessment: { localDate, values, note, host },
+  assessment: { localDate, values, note, host, own },
   unit,
+  mine,
   children,
 }: {
   assessment: Assessment;
   unit: Unit;
+  /** Whether the member is the one reading. */
+  mine?: boolean;
   children?: ReactNode;
 }) {
   const measured = measureKeys.filter(measure => values[measure] !== undefined);
@@ -119,7 +122,7 @@ export function AssessmentCard({
           </Title>
           {host && (
             <Text size="sm" c="dimmed">
-              With {unbroken(host)}
+              {own ? 'Added by' : 'With'} {own && mine ? 'you' : unbroken(host)}
             </Text>
           )}
         </div>

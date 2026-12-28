@@ -1,0 +1,12 @@
+.view {
+  display: block;
+  width: 100%;
+  max-width: 28rem;
+  aspect-ratio: 1;
+  /* Leaves room for a message and the buttons. */
+  max-height: 45svh;
+  object-fit: cover;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-dark-8);
+}

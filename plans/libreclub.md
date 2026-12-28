@@ -143,14 +143,17 @@ Cameron's request (2026-12-27): regular sessions and individual training happen 
 
 Cameron's request (2026-12-27): assessments that hosts manage, linked to the scale that measures weight, muscle, and so on, over many sessions. In `packages/assessments`.
 
-- **Staff type in the numbers** (weight, muscle, body fat, visceral fat level, all optional) and a note. The member sees both on `/assessments`, linked from **Me** once there's something to see.
+- **Staff type in the numbers, or scan them** (weight, muscle, body fat, visceral fat level, all optional) and a note. The member sees both on `/assessments`, linked from **Me**.
 - **Only the member and staff see them.** The form asks staff to leave out medical details.
 - **Changes have no color,** because up or down isn't good or bad for everyone.
-- **The scale isn't linked yet.** `addAssessment` takes an `Entry` from anywhere, so a link only has to make one. The first scale to support is the InBody 380. Its printout has all four of our measures: weight, SMM (our muscle), PBF (our body fat), and visceral fat level.
-  - **Recommended first: scan the QR code on the printout.** Checked on one InBody 380 sheet (2026-12-27): the code is a link to `qrcode.inbody.com` whose `IBData` parameter holds the ID, the date and time, and the results in kilograms, as plain fixed-position digits. Weight, muscle, body fat, and most other printed values were found in it; the position of visceral fat level still has to be confirmed. The layout isn't documented, so check it against a second sheet, and show the numbers for a yes before saving. It needs no InBody account, and nothing is sent to InBody.
+- **Members and staff scan the QR code on an InBody 380 sheet** (built 2026-12-27), with the camera or a photo. `server/inbody.ts` reads it in the browser: only the date, time, and our four measures are saved, and nothing goes to InBody. The code is a link whose `IBData` holds the results in kilograms, at fixed positions InBody doesn't document. They were worked out from one sheet.
+  - **A wrong layout is refused, not guessed at:** the parts of the weight have to add up, and body fat and muscle have to match their share of it. Visceral fat level is the area (`IBData` 360 to 363, in tenths of a square centimeter) divided by ten and rounded down, which nothing cross-checks. A second sheet would confirm that.
+  - **One sheet is saved once per member,** whoever scans it (`assessment.scan`). Members can remove the ones they added, but can't type numbers in.
+  - **A demo says not to save real numbers,** because everyone looking around shares the sample member.
+- **Other ways to get results from the scale, not built:**
   - **For older results: import a file.** The scale exports Excel to a USB drive ([manual](https://inbodycanada.ca/wp-content/uploads/2024/03/InBody380_User_Manual_EN_B_240111.pdf)), and LookinBody Web exports Excel a year at a time ([steps](https://lbwebfaq.inbodyusa.com/support/solutions/articles/69000815297-export-data-as-excel-from-lookinbody-web)). The column names aren't documented, so this waits for a real export. Find columns by name, not position, and skip results already imported.
   - **Automatic, later: InBody's web API.** A webhook says there's a new result, then we ask the API for it, with an account name and key ([guide](https://apiusa.lookinbody.com/Home/Document)). The club needs a LookinBody Web account, a paid API subscription, and InBody's approval ([setup](https://lbwebfaq.inbodyusa.com/support/solutions/articles/69000848771-lb-web-integration-api-key-setup)). InBody only answers registered IP addresses, and Workers have no fixed one, so those calls would need a small server with a fixed address.
-  - **Matching people:** the scale knows them by a member number or a mobile number, whichever the club chose. We keep neither, so staff match each ID to a member once and we remember it.
+  - **Matching people:** the scale knows them by a member number or a mobile number, whichever the club chose. We keep neither, so for a file or the API, staff would match each ID to a member once. A scan doesn't need it, and shows the end of the ID to check.
   - Exports and printouts are health data: never commit a real one, and make up the numbers in tests.
 - **Not built:** goals, a movement checklist, reminders for the next one, and booking an assessment as training.
 
@@ -187,7 +190,8 @@ Cameron's request (2026-12-27): assessments that hosts manage, linked to the sca
 - [x] Gemini 4 Neon review of check-in, paid-through dates, and training (2026-12-27). Not taken: saving the "Members can book training with me" switch right away. A line under the hours says when booking is off instead.
 - [x] Checking in people who didn't book, workout cycles, and the assessments module (2026-12-27)
 - [x] Gemini 4 Neon review of those three (2026-12-27). Not taken: converting numbers already typed when staff switch units. The labels show the unit instead.
-- [ ] Link the scale to assessments: scan the QR code on an InBody 380 printout. Waiting for Cameron's yes, and a second sheet to check the layout.
+- [x] Scan the QR code on an InBody 380 sheet, with a Gemini 4 Neon review whose suggestions were all taken (2026-12-27)
+- [ ] Check a second InBody 380 sheet, for visceral fat level
 - [ ] Passes or plans, such as 10 group sessions or 5 of training. Waiting for Cameron's answer.
 - [ ] Editing a series, one-off sessions
 - [ ] Removing or pausing a member, plans tracked by staff, photo, emergency contact

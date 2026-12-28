@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { member } from '../../base/server/schema';
 import { units, type Values } from './measures';
 
@@ -20,9 +20,15 @@ export const assessment = sqliteTable(
     unit: text({ enum: units }).notNull(),
     /** The member sees it too. */
     note: text().notNull().default(''),
+    /** When the test was, if this came from the scale's sheet: YYYYMMDDHHMMSS, by the scale's clock. */
+    scan: text(),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
   },
-  t => [index('assessment_member_idx').on(t.memberId, t.localDate)],
+  t => [
+    index('assessment_member_idx').on(t.memberId, t.localDate),
+    // The member and a host can both scan the same sheet.
+    uniqueIndex('assessment_scan_idx').on(t.memberId, t.scan),
+  ],
 );

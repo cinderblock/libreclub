@@ -8,12 +8,14 @@ import {
   assessmentsOf,
   changeAssessment,
   everyone,
-  hasAny,
   readEntry,
   removeAssessment,
+  removeOwn,
   usualUnit,
 } from '../server/assessments';
+import { readSheet } from '../server/inbody';
 import { format, formatChange, toTyped } from '../server/measures';
+import { sheetLink } from './sheet';
 
 const TODAY = '2026-06-10';
 const typed = (fields: object) => readEntry({ date: TODAY, unit: 'lb', note: '', ...fields }, TODAY);
@@ -42,6 +44,49 @@ describe('reading what was typed', () => {
   });
 });
 
+describe('an InBody sheet', () => {
+  it('is read from its QR code', () => {
+    expect(readSheet(sheetLink()).sheet).toEqual({
+      taken: '20260609173005',
+      localDate: '2026-06-09',
+      idEnd: '0100',
+      values: { weight: 80_000, muscle: 36_200, fat: 20, visceral: 7 },
+    });
+  });
+
+  it('is refused if it isn’t one we know, or its numbers don’t add up', () => {
+    expect(readSheet('hello').problem).toMatch(/different QR code/);
+    expect(readSheet('https://example.com?IBData=380').problem).toMatch(/different QR code/);
+    expect(readSheet(sheetLink({ model: '580H-83' })).problem).toMatch(/only sheets from an InBody 380/);
+    expect(readSheet(sheetLink({ weight: '0900' })).problem).toMatch(/can’t read/);
+    expect(readSheet(sheetLink({ taken: 'yesterday-noon' })).problem).toMatch(/can’t read/);
+    expect(readSheet(`${sheetLink()}0`).problem).toMatch(/can’t read/);
+  });
+
+  it('is kept once, whoever scans it, and a member can only remove their own', async () => {
+    await addMembers('ana', 'ben', 'coach');
+    const scan = '20260609173005';
+    const entry = typed({ weight: '176.4', scan }).entry!;
+    expect(entry.scan).toBe(scan);
+    expect(typed({ weight: '176.4', scan: 'today' }).problem).toBeTruthy();
+    const mine = (await addAssessment(env.DB, 'ana', 'ana', entry))!;
+    expect(mine).toBeGreaterThan(0);
+    expect(await addAssessment(env.DB, 'ana', 'coach', entry)).toBe(null);
+    // Two people can be tested on two scales at once.
+    expect(await addAssessment(env.DB, 'ben', 'coach', entry)).toBeGreaterThan(0);
+    const typedIn = (await addAssessment(env.DB, 'ana', 'coach', typed({ weight: '176' }).entry!))!;
+    expect((await assessmentsOf(env.DB, 'ana')).map(({ id, own }) => [id, own])).toEqual([
+      [typedIn, false],
+      [mine, true],
+    ]);
+    await removeOwn(env.DB, 'ana', typedIn);
+    await removeOwn(env.DB, 'ben', mine);
+    expect(await assessmentsOf(env.DB, 'ana')).toHaveLength(2);
+    await removeOwn(env.DB, 'ana', mine);
+    expect(await assessmentsOf(env.DB, 'ana')).toHaveLength(1);
+  });
+});
+
 it('keeps each member’s apart, newest first', async () => {
   await addMembers('ana', 'ben', 'coach');
   const add = (who: string, localDate: string, unit: 'lb' | 'kg' = 'lb') =>
@@ -54,8 +99,6 @@ it('keeps each member’s apart, newest first', async () => {
   const dates = async (who: string) => (await assessmentsOf(env.DB, who)).map(row => row.localDate);
   expect(await dates('ana')).toEqual([TODAY, '2026-05-01', '2026-04-01']);
   expect(await dates('ben')).toEqual([]);
-  expect(await hasAny(env.DB, 'ana')).toBe(true);
-  expect(await hasAny(env.DB, 'ben')).toBe(false);
   expect(await usualUnit(env.DB)).toBe('kg');
   expect((await everyone(env.DB)).map(({ id, last }) => [id, last])).toEqual([
     ['ana', TODAY],

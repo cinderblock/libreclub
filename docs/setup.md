@@ -103,7 +103,7 @@ Then, on your phone or computer:
 5. If your club has no website, write one under **Website**, then select **Publish**. Until you do, your address goes straight to the schedule.
 6. If you turned on the gym module, add the lifts and workouts you track under **Exercises**, then write each day under **Workouts**. A workout can repeat for several weeks.
 7. If you turned on the training module, each host who trains people opens **Manage** and **Training**, adds their hours, and turns on **Members can book training with me**.
-8. If you turned on the assessments module, open **Manage** and **Assessments**, pick a member, and enter what your scale shows. Nothing connects to the scale by itself.
+8. If you turned on the assessments module, open **Manage** and **Assessments**, pick a member, and enter what your scale shows. If you have an InBody 380, use **Scan an InBody sheet** to read the QR code on its printed sheet instead of typing. Members can scan their own from **Me** and **My assessments**.
 
 ## Notifications
 
