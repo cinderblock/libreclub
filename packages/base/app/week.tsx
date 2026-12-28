@@ -1,12 +1,12 @@
 import { Text, VisuallyHidden } from '@mantine/core';
-import { useLayoutEffect, useRef, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { useFetchers } from 'react-router';
 import type { CancelTerms, Week } from '../server/allowance';
 import { GRACE_MINUTES } from '../server/grace';
 import { costs, guess, isFull, type BookingAnswer, type Spots } from './optimistic';
 import { useClub } from './root';
 import styles from './week.module.css';
-import { hoursLong, unbroken } from './words';
+import { hoursLong, timeLeft, unbroken } from './words';
 
 /** A session on the page, and what it means for the viewer's week. */
 export interface Weekly extends Spots, CancelTerms {
@@ -293,26 +293,83 @@ export function CancelRule({ hours, thing }: { hours: number; thing?: string }) 
   );
 }
 
+/** A booking that locks sooner than this counts down to it. */
+const COUNTDOWN_MINUTES = 24 * 60;
+
+/** Whole minutes left of `ms`, which was right when the page was loaded. */
+function useMinutesLeft(ms: number) {
+  const [minutes, setMinutes] = useState(Math.floor(ms / 60_000));
+  useEffect(() => {
+    const end = Date.now() + ms;
+    const tick = () => setMinutes(Math.floor((end - Date.now()) / 60_000));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [ms]);
+  return minutes;
+}
+
+interface LockProps extends Pick<CancelTerms, 'late' | 'cancelBy'> {
+  msLeft: number;
+  roomy?: boolean;
+}
+
+/** For something the viewer has booked: until when they can cancel and get it back. Counts down on the last day. */
+export function Lock({ late, cancelBy, msLeft, roomy }: LockProps) {
+  const minutes = useMinutesLeft(msLeft);
+  const className = roomy ? styles.roomy : undefined;
+  if (late || minutes < 0)
+    return (
+      <Text size="sm" className={className}>
+        Cancelling now still counts
+      </Text>
+    );
+  const by = cancelBy?.split(', ').map(unbroken).join(', ');
+  // Within a day, the date says nothing more than the weekday.
+  const short = cancelBy?.replace(/, .*,/, ',');
+  if (minutes >= COUNTDOWN_MINUTES)
+    return (
+      <Text size="sm" c="dimmed" className={className}>
+        Cancel by {by}
+      </Text>
+    );
+  return (
+    <Text size="sm" className={className} data-locks>
+      <span className={styles.locks}>
+        <svg className={styles.clock} width={14} height={14} viewBox="0 0 24 24" aria-hidden>
+          <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3.5 2" />
+        </svg>{' '}
+        {timeLeft(minutes)} {unbroken('left to cancel')}
+      </span>
+      {!roomy && short && (
+        <Text span inherit c="dimmed">
+          {' '}
+          · {unbroken(`by ${short}`)}
+        </Text>
+      )}
+    </Text>
+  );
+}
+
 /**
  * When this session can still be cancelled and given back. Nothing if it comes from neither a weekly limit nor a pack. With `roomy`,
  * it's as tall as the longest of these, so that booking doesn't move what's below.
  */
 export function CancelBy({ session, roomy }: { session: Weekly; roomy?: boolean }) {
   const { mine, late, brief, counted, cancelBy } = session;
-  if (!session.week && !brief && !cancelBy) return null;
+  if (session.here || (!session.week && !brief && !cancelBy)) return null;
   // Waiting doesn't count, and whoever is moved up this late can still cancel.
   if (brief && !counted && mine !== 'booked' && (mine || isFull(session))) return null;
-  const text =
-    counted && mine !== 'booked'
-      ? 'Cancelled late, so it still counts'
-      : late && mine === 'booked'
-        ? 'Cancelling now still counts'
-        : brief && mine !== 'booked'
-          ? `${GRACE_MINUTES} minutes to cancel after booking`
-          : // Until the server has said when that is.
-            brief && !cancelBy
-            ? `${GRACE_MINUTES} minutes to cancel`
-            : cancelBy && `Cancel by ${cancelBy.split(', ').map(unbroken).join(', ')}`;
+  if (mine === 'booked') {
+    // Until the server has said when that is.
+    const msLeft = session.msLeft ?? (brief ? GRACE_MINUTES * 60_000 : null);
+    return msLeft === null ? null : <Lock late={late} cancelBy={cancelBy} msLeft={msLeft} roomy={roomy} />;
+  }
+  const text = counted
+    ? 'Cancelled late, so it still counts'
+    : brief
+      ? `${GRACE_MINUTES} minutes to cancel after booking`
+      : cancelBy && `Cancel by ${cancelBy.split(', ').map(unbroken).join(', ')}`;
   if (!text) return null;
   return (
     <Text size="sm" c={brief || counted ? undefined : 'dimmed'} className={roomy ? styles.roomy : undefined}>

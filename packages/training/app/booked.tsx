@@ -1,4 +1,5 @@
 import { Alert, Badge, Button, Card, Group, Stack, Text } from '@mantine/core';
+import { Lock } from '@libreclub/base/app/week';
 import { unbroken } from '@libreclub/base/app/words';
 import { sessionTime } from '@libreclub/base/server/time';
 import { useState } from 'react';
@@ -10,6 +11,8 @@ export interface Shown extends Pick<Booked, 'id' | 'coach' | 'member' | 'people'
   late: boolean;
   /** For the member: the last moment to cancel and get it back in their pack, for reading. */
   cancelBy?: string | null;
+  /** How long that was away when the page was made. */
+  msLeft?: number | null;
   day: string;
   start: string;
   end: string;
@@ -60,10 +63,8 @@ export function BookedCard({ row, giving, others = false }: { row: Shown; giving
           {giving ? `From their pack: ${row.pack}` : `From your pack: ${row.pack}`}
         </Text>
       )}
-      {row.cancelBy && (
-        <Text size="sm" c={row.late ? undefined : 'dimmed'}>
-          {row.late ? 'Cancelling now still counts' : `Cancel by ${unbroken(row.cancelBy)}`}
-        </Text>
+      {row.cancelBy && typeof row.msLeft === 'number' && (
+        <Lock late={row.late} cancelBy={row.cancelBy} msLeft={row.msLeft} />
       )}
       {row.note && (
         <Text size="sm" c="dimmed" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>

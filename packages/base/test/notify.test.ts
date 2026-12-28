@@ -110,7 +110,7 @@ describe('a spot that opens close to the start', () => {
     const id = await addSession(1, minutes(59));
     for (const person of ['a', 'b', 'c']) await book(db, id, person, NOW);
     const moved = await cancelBooking(db, id, 'a', NOW);
-    expect(moved).toEqual({ cancelled: true, promoted: [], offered: ['b', 'c'] });
+    expect(moved).toEqual({ cancelled: true, here: false, promoted: [], offered: ['b', 'c'] });
     const { app, to } = setup();
     await tellMoved(app, id, moved);
     expect(to().email).toEqual(['b', 'c']);

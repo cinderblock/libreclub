@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { addWalkIn, checkIn, keptTrack, setNobodyCame } from '../server/attendance';
-import { book } from '../server/booking';
+import { beforeCancelling, book, cancelBooking } from '../server/booking';
 import { insights } from '../server/insights';
 import { addMembers, addSession, NOW, statuses } from './helpers';
 
@@ -27,6 +27,20 @@ describe('check-in', () => {
     expect(await checkIn(db, id, 'a', true, minutes(29))).toBe(false);
     expect(await checkIn(db, id, 'a', true, minutes(30))).toBe(true);
     expect(await checkIn(db, id, 'waiting', true, minutes(30))).toBe(false);
+  });
+
+  it('keeps someone from giving up their spot, until it’s taken back', async () => {
+    await checkIn(db, id, 'a', true, minutes(30));
+    expect(await beforeCancelling(db, id, 'a', minutes(31))).toBe(null);
+    expect(await cancelBooking(db, id, 'a', minutes(31))).toEqual({
+      cancelled: false,
+      here: true,
+      promoted: [],
+      offered: [],
+    });
+    expect(await statuses(id)).toMatchObject({ a: 'booked' });
+    await checkIn(db, id, 'a', false, minutes(32));
+    expect(await cancelBooking(db, id, 'a', minutes(33))).toMatchObject({ cancelled: true, here: false });
   });
 
   it('counts no-shows only when someone kept track', async () => {

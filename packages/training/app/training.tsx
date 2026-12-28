@@ -51,19 +51,13 @@ export async function loader({ context, url }: LoaderFunctionArgs) {
     chosen,
     upcoming: upcoming
       .filter(row => row.memberId === viewer.id)
-      .map(row => ({
-        ...toShown(row, club.timeZone),
+      .map(row => {
+        const terms = { ...row, mine: 'booked', counted: 0, freeCancel: null, fromPack: true };
+        const { cancelBy, msLeft } = cancelTerms(viewer, club, terms, now.getTime());
+        const shown = toShown(row, club.timeZone);
         // A request can be taken back any time before it's confirmed.
-        cancelBy:
-          row.status === 'booked' && row.pack !== null
-            ? cancelTerms(
-                viewer,
-                club,
-                { ...row, mine: 'booked', counted: 0, freeCancel: null, fromPack: true },
-                now.getTime(),
-              ).cancelBy
-            : null,
-      })),
+        return row.status === 'booked' && row.pack !== null ? { ...shown, cancelBy, msLeft } : shown;
+      }),
     /** Whether there are open times, but only after their packs end. */
     packsEndFirst: days.length > 0 && covered.length === 0,
     days: covered.map(({ date, times }) => {

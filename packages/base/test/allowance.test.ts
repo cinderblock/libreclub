@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import { timeLeft } from '../app/words';
 import { cancelTerms, weekOf, weeksBetween } from '../server/allowance';
 import { beforeCancelling, book, cancelBooking } from '../server/booking';
 import { addMembers, NOW, statuses } from './helpers';
@@ -208,6 +209,17 @@ describe('a weekly limit', () => {
   });
 });
 
+describe('the time left', () => {
+  it.each([
+    [0, 'Under 1 min'],
+    [15, '15 min'],
+    [60, '1 h'],
+    [1439, '23 h 59 min'],
+  ])('at %i minutes', (minutes, text) => {
+    expect(timeLeft(minutes).replaceAll('\u00a0', ' ')).toBe(text);
+  });
+});
+
 describe('the cutoff people see', () => {
   const terms = (
     cancelHours: number,
@@ -228,6 +240,7 @@ describe('the cutoff people see', () => {
     expect(terms(24, '2026-06-04T12:59:59Z')).toEqual({
       week: '2026-06-01',
       cancelBy: 'Thu, Jun 4, 6:00 AM',
+      msLeft: 1000,
       late: false,
       brief: false,
     });
@@ -249,7 +262,12 @@ describe('the cutoff people see', () => {
     const booked = (takenAt: string, now: string, counted = 0) =>
       terms(24, now, 0, 3, false, { mine: 'booked', takenAt: Date.parse(takenAt), counted });
     const at = '2026-06-05T09:00:00Z';
-    expect(booked(at, at)).toMatchObject({ cancelBy: 'Fri, Jun 5, 2:15 AM', late: false, brief: true });
+    expect(booked(at, at)).toMatchObject({
+      cancelBy: 'Fri, Jun 5, 2:15 AM',
+      msLeft: 900_000,
+      late: false,
+      brief: true,
+    });
     expect(booked(at, '2026-06-05T09:15:00Z').late).toBe(true);
     expect(booked('2026-06-05T12:55:00Z', '2026-06-05T12:55:00Z').cancelBy).toBe('Fri, Jun 5, 6:00 AM');
     // Coming back after cancelling late.

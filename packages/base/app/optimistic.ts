@@ -7,6 +7,8 @@ export interface Spots {
   booked: number;
   waiting: number;
   mine: Mine;
+  /** Whether staff have checked the viewer in, so they can't give up their spot any more. */
+  here?: boolean;
   /** Whether a freed spot goes straight to the next person waiting. Close to the start, whoever takes it first gets it. */
   promotes: boolean;
   /** Whether giving up the spot they have would still count toward the viewer's week. Never for one just taken. */

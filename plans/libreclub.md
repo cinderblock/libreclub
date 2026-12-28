@@ -84,6 +84,7 @@ Cameron's request (2026-12-26): members often get a number of sessions a week, a
 - **What's left is never stored.** `server/allowance.ts` counts it from the bookings, so changing a limit or start day needs no repair.
 - **One cutoff per club,** `club_settings.cancel_hours`, 24 by default. Cancelling later asks first, and marks the booking `counts`. A session the club cancels never counts.
 - **15 minutes to take a booking back** (Cameron, 2026-12-28: "there should be at least some sort of grace for unbooking always"). However close the session is, giving up a spot within 15 minutes of getting it never counts (`server/grace.ts`), for training too, where it starts when the host confirms. It's the same at every club, not a setting. Cancelling and booking again doesn't undo a late cancellation.
+- **A booking counts down on its last day before it locks** (Cameron, 2026-12-28): once the last moment to cancel is under 24 hours away, it says how long is left, on the schedule, the session, Me, and Training. The same goes for the 15 minutes after booking.
 - **Coming back after a late cancel is free,** because each session counts once.
 - **Waiting doesn't count until it turns into a spot.** The waitlist passes over anyone who has used up that week. Whoever is moved up after the cutoff can still cancel for free (`free_cancel`), because nobody asked them.
 - **Limits apply only to new bookings.** Lowering one never removes a booking.
@@ -142,6 +143,7 @@ Cameron's yes (2026-12-27): coaches tap who showed up, which makes no-shows know
 - **On the session's page, for staff,** the list of who booked becomes a list to tap, from 30 minutes before the start and with no end, so a mistake can be fixed later. The schedule links to it while it's on, and for two hours after if nobody was checked in by then.
 - **No-shows count only when someone kept track:** at least one person checked in, or staff pressed "Nobody came" (`keptTrack` in `server/attendance.ts`). A forgotten check-in isn't a room full of no-shows.
 - **People who came without booking** (Cameron: "build it", 2026-12-27): staff pick them from a list under the others (`addWalkIn`, `booking.walk_in`). It works when it's full, and when their week or paid-through date would have stopped them: they're already there, so staff decide, and a line tells staff which it was. It counts toward their week. Unchecking them takes the spot away again, or puts them back on the waitlist. They never count as expected, so they don't hide no-shows.
+- **Whoever is checked in can't cancel** (Cameron, 2026-12-28), not even within the 15 minutes after booking. Once staff uncheck them, they can again until it starts.
 - **Not built:** members checking themselves in, and anything that happens to a no-show.
 
 ## Training module

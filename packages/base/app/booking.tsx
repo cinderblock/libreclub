@@ -1,6 +1,6 @@
 import { Badge, Button, Paper, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
-import { useFetcher } from 'react-router';
+import { useFetcher, useRevalidator } from 'react-router';
 import styles from './booking.module.css';
 import { guess, isFull, type BookingAnswer, type Mine, type Spots } from './optimistic';
 import type { Barred } from '../server/allowance';
@@ -57,6 +57,7 @@ export function useBooking<T extends Bookable>(session: T) {
 
 export type Booking = ReturnType<typeof useBooking>;
 
+const here = 'You’re checked in';
 const standing = { booked: 'You’re booked', waitlisted: 'On the waitlist' };
 const gone = { booked: 'Spot given up', waitlisted: 'Left the waitlist' };
 const surprises = {
@@ -100,7 +101,8 @@ function Note({ onClose, children }: { onClose: () => void; children: ReactNode 
 export function Standing({ booking }: { booking: Booking }) {
   const { session, shown, left, pending, confirmed } = booking;
   const { words } = useClub();
-  const news = shown.mine ? standing[shown.mine] : left && gone[left];
+  const now = shown.mine && (shown.here ? here : standing[shown.mine]);
+  const news = shown.mine ? now : left && gone[left];
   const className = `${styles.fades} ${pending ? styles.pending : confirmed ? styles.confirmed : ''}`;
   return (
     <>
@@ -118,7 +120,7 @@ export function Standing({ booking }: { booking: Booking }) {
             className={className}
             leftSection={<Tick />}
           >
-            {standing[shown.mine]}
+            {now}
           </Badge>
         )}
         {left && (
@@ -168,6 +170,7 @@ export function BookButton({ booking, blocked, withPack }: { booking: Booking; b
   const { fetcher, session, shown, answer, surprise, willAsk, pending, onSubmit } = booking;
   const { words } = useClub();
   const main = useRef<HTMLButtonElement>(null);
+  const { revalidate } = useRevalidator();
   if (shown.hosting && !shown.mine) return null;
 
   const full = isFull(shown);
@@ -189,7 +192,10 @@ export function BookButton({ booking, blocked, withPack }: { booking: Booking; b
   const icon = shown.mine ? 'cancel' : full ? 'wait' : withPack && !unavailable ? 'pack' : 'book';
   const classNames = { root: styles.action, section: styles.section, label: styles.label };
   const close = () => {
+    // Resetting also stops the page from catching up with the answer, if it hasn't yet.
+    const behind = fetcher.state !== 'idle' && !answer?.unreachable;
     fetcher.reset();
+    if (behind) void revalidate();
     main.current?.focus();
   };
   const note = answer?.ask ? (
@@ -219,6 +225,16 @@ export function BookButton({ booking, blocked, withPack }: { booking: Booking; b
       </Button>
     </Stack>
   ) : null;
+
+  // Someone whose page was older than their check-in still has to hear why they can't cancel.
+  if (session.here)
+    return (
+      note && (
+        <div className={styles.spot}>
+          <Note onClose={close}>{note}</Note>
+        </div>
+      )
+    );
 
   return (
     <div className={styles.spot} data-spot={session.id} data-two={offered || undefined}>

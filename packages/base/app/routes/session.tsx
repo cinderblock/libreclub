@@ -111,7 +111,8 @@ export async function loader({ context, params }: Route.LoaderArgs) {
         return { key: place.key, name: staff || you || place.showOnLists ? place.name : null, you };
       });
   const booked = list('booked');
-  const mine = places.find(place => place.memberId === viewer.id)?.status ?? null;
+  const own = places.find(place => place.memberId === viewer.id);
+  const mine = own?.status ?? null;
   const open = row.status === 'scheduled' && row.startsAt > now;
   const links = await Promise.all(modules.map(module => module.sessionLinks(app, row)));
   const bookable = open && !row.hosting;
@@ -129,6 +130,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       ...terms,
       ...cancelTerms(viewer, club, { ...row, ...terms, mine }, now),
       counted: Boolean(row.counted),
+      here: Boolean(own?.came),
       ...sessionTime(new Date(row.startsAt), new Date(row.endsAt), club.timeZone),
       hosting: Boolean(row.hosting),
       promotes: Boolean(row.promotes),

@@ -16,15 +16,19 @@ function emailsTo(address: string) {
     .map(match => ({ subject: match[2]!.trim(), text: readFileSync(match[3]!.trim(), 'utf8') }));
 }
 
-/** As if everything was booked an hour earlier than it was. */
-function anHourPasses() {
+/** Changes the test server's database behind its back, for what would take too long to wait for. */
+function change(sql: string, values: number[] = []) {
   const [file] = globSync('state/v3/d1/miniflare-D1DatabaseObject/*.sqlite', { cwd: run }).filter(
     name => !name.endsWith('metadata.sqlite'),
   );
   const db = new DatabaseSync(path.join(run, file!), { timeout: 5000 });
-  db.exec(`UPDATE booking SET created_at = created_at - 3600000, promoted_at = promoted_at - 3600000`);
+  db.prepare(sql).run(...values);
   db.close();
 }
+
+/** As if everything was booked an hour earlier than it was. */
+const anHourPasses = () =>
+  change(`UPDATE booking SET created_at = created_at - 3600000, promoted_at = promoted_at - 3600000`);
 
 async function signIn(browser: Browser, address: string) {
   const page = await (await browser.newContext()).newPage();
@@ -409,7 +413,25 @@ test('a booking past the cutoff can be taken back at first, and later cancelling
   const week = ana.locator(`[data-week="${first}"]`);
   await card.getByRole('button', { name: /^Book:/ }).click();
   await expect(week).toHaveAttribute('data-left', '1');
-  await expect(card.getByText(/^Cancel by\s/)).toBeVisible();
+  await expect(card.locator('[data-locks]')).toHaveText(/1[45]\smin\sleft\sto\scancel/);
+  // It counts down by itself, on a page that stays open.
+  const patient = await ana
+    .context()
+    .browser()!
+    .newContext({ storageState: await ana.context().storageState() });
+  const watching = await patient.newPage();
+  await watching.clock.install();
+  await watching.goto('/me');
+  const locks = watching.locator('[data-locks]');
+  await expect(locks.last()).toContainText(/1[2-5]\smin\sleft\sto\scancel · by\s\w{3},/);
+  await shot(watching, 'me-locks');
+  await watching.waitForLoadState('networkidle');
+  await watching.clock.fastForward('05:00');
+  await expect(locks.last()).toContainText(/ ?(7|8|9|10)\smin\sleft/);
+  await watching.clock.fastForward('11:00');
+  await expect(locks).toHaveCount(0);
+  await expect(watching.getByText('Cancelling now still counts').last()).toBeVisible();
+  await patient.close();
   await shot(ana, 'week-grace');
   await ana.waitForTimeout(700); // A tap right after another is ignored.
   await card.getByRole('button', { name: /^Cancel:/ }).click();
@@ -419,7 +441,8 @@ test('a booking past the cutoff can be taken back at first, and later cancelling
   await ana.waitForTimeout(700);
   await card.getByRole('button', { name: /^Book:/ }).click();
   await expect(week).toHaveAttribute('data-left', '1');
-  await ana.waitForLoadState('networkidle');
+  // Announced only once the server has it.
+  await expect(card.getByRole('status')).toContainText('You’re booked');
   anHourPasses();
   await ana.reload();
   await ana.waitForLoadState('networkidle');
@@ -519,6 +542,33 @@ test('someone with only packs books with one, once the owner has made and given 
   await expect(ana).toHaveURL(/\/sessions\//);
   await expect(packs).toContainText('1 of 2 classes left');
   await shot(ana, 'pack-session');
+});
+
+test('nobody can cancel once they’re checked in', async () => {
+  await ana.goto('/schedule');
+  await ana.waitForLoadState('networkidle');
+  const cancel = ana.getByRole('button', { name: /^Cancel:/ });
+  const link = ana.locator('.mantine-Card-root', { has: cancel }).first().getByRole('link').first();
+  const address = (await link.getAttribute('href'))!;
+  await ana.goto(address);
+  await ana.waitForLoadState('networkidle');
+  change(`UPDATE session SET starts_at = ?1 + 1200000, ends_at = ?1 + 4800000 WHERE id = ?2`, [
+    Date.now(),
+    Number(address.split('/').at(-1)),
+  ]);
+  await owner.goto(address);
+  await owner.waitForLoadState('networkidle');
+  await owner.getByRole('checkbox', { name: 'Ana' }).click();
+  await expect(owner.getByRole('heading', { name: 'Who’s here? (1 of 1)' })).toBeVisible();
+
+  await cancel.click();
+  await expect(ana.getByRole('alert')).toHaveText('You’re checked in, so you can’t cancel.');
+  await ana.getByRole('button', { name: 'OK' }).click();
+  await expect(ana.getByText('You’re checked in', { exact: true })).toBeVisible();
+  await expect(cancel).toHaveCount(0);
+  await shot(ana, 'checked-in');
+  await ana.goto('/me');
+  await expect(ana.getByText(/You’re checked in$/)).toBeVisible();
 });
 
 test('the owner writes a website, publishes it, and turns it off', async ({ browser }) => {

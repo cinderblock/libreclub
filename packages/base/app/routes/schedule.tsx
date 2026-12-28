@@ -56,6 +56,8 @@ interface Row {
   localDate: string;
   counted: number;
   freeCancel: number | null;
+  /** Whether the viewer has been checked in. */
+  here: number | null;
   /** When the viewer got their spot. */
   takenAt: number | null;
   /** The pack it came from, while it counts. */
@@ -64,10 +66,11 @@ interface Row {
   came: number | null;
 }
 
-interface Listed extends Omit<Row, 'hosting' | 'promotes' | 'counted'>, CancelTerms, PackTerms {
+interface Listed extends Omit<Row, 'hosting' | 'promotes' | 'counted' | 'here'>, CancelTerms, PackTerms {
   hosting: boolean;
   promotes: boolean;
   counted: boolean;
+  here: boolean;
   day: string;
   start: string;
   end: string;
@@ -168,6 +171,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
          max(CASE WHEN b.member_id = ?3 THEN b.status END) AS mine,
          max(CASE WHEN b.member_id = ?3 THEN b.free_cancel END) AS freeCancel,
          max(CASE WHEN b.member_id = ?3 THEN ${takenAt('b')} END) AS takenAt,
+         max(CASE WHEN b.member_id = ?3 THEN b.came_at IS NOT NULL END) AS here,
          EXISTS (SELECT 1 FROM booking c WHERE c.session_id = s.id AND c.member_id = ?3 AND c.counts = 1) AS counted,
          (SELECT pack_id FROM booking c WHERE c.session_id = s.id AND c.member_id = ?3
             AND (c.status = 'booked' OR c.counts = 1) ORDER BY c.counts DESC LIMIT 1) AS packId,
@@ -211,6 +215,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
       hosting: Boolean(row.hosting),
       promotes: Boolean(row.promotes),
       counted: Boolean(row.counted),
+      here: Boolean(row.here),
       ...terms,
       ...cancelTerms(viewer, club, { ...row, ...terms }, now.getTime()),
       ...sessionTime(new Date(row.startsAt), new Date(row.endsAt), club.timeZone),
@@ -347,9 +352,10 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Bo
       // There may be no taking it back. Checked here because the page may be old.
       const ask = form.has('sure') ? null : await beforeCancelling(app.d1, id, viewer.id, now);
       if (ask) return { ask };
-      const { cancelled, ...moved } = await cancelBooking(app.d1, id, viewer.id, now);
+      const { cancelled, here, ...moved } = await cancelBooking(app.d1, id, viewer.id, now);
       app.waitUntil(tellMoved(app, id, moved));
-      return cancelled ? { mine: null } : { problem: 'It’s too late to give up this spot.' };
+      if (cancelled) return { mine: null };
+      return { problem: here ? 'You’re checked in, so you can’t cancel.' : 'It’s too late to give up this spot.' };
     }
     default:
       throw data('Bad request', { status: 400 });

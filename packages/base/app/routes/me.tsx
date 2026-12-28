@@ -18,7 +18,7 @@ import { forgetDevice } from '../device';
 import { Notifications } from '../notifications';
 import { MyPacks } from '../packs';
 import { pageTitle, useClub } from '../root';
-import { CancelRule, useWeeks, WeekCounter } from '../week';
+import { CancelRule, Lock, useWeeks, WeekCounter } from '../week';
 import { capitalize, unbroken } from '../words';
 import type { Route } from './+types/me';
 
@@ -57,7 +57,7 @@ export async function loader({ context }: Route.LoaderArgs) {
   const { results } = await d1
     .prepare(
       `SELECT s.id, s.title, s.starts_at AS startsAt, s.ends_at AS endsAt, b.status, s.local_date AS localDate,
-         b.free_cancel AS freeCancel, ${takenAt('b')} AS takenAt, p.name AS pack,
+         b.free_cancel AS freeCancel, ${takenAt('b')} AS takenAt, b.came_at IS NOT NULL AS here, p.name AS pack,
          EXISTS (SELECT 1 FROM booking c WHERE c.session_id = s.id AND c.member_id = b.member_id AND c.counts = 1) AS counted
        FROM booking b JOIN session s ON s.id = b.session_id LEFT JOIN pack p ON p.id = b.pack_id
        WHERE b.member_id = ? AND b.status <> 'cancelled' AND s.status = 'scheduled' AND s.ends_at > ?
@@ -73,6 +73,7 @@ export async function loader({ context }: Route.LoaderArgs) {
       localDate: string;
       freeCancel: number;
       takenAt: number;
+      here: number;
       counted: number;
       pack: string | null;
     }>();
@@ -283,11 +284,10 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
               {row.day}, {row.start}
               {row.status === 'waitlisted' && ' · On the waitlist'}
               {row.pack && ` · From your pack: ${row.pack}`}
+              {Boolean(row.here) && ' · You’re checked in'}
             </Text>
-            {row.status === 'booked' && row.cancelBy && (
-              <Text size="sm" c={row.late ? undefined : 'dimmed'}>
-                {row.late ? 'Cancelling now still counts' : `Cancel by ${unbroken(row.cancelBy)}`}
-              </Text>
+            {row.status === 'booked' && !row.here && row.msLeft !== null && (
+              <Lock late={row.late} cancelBy={row.cancelBy} msLeft={row.msLeft} />
             )}
           </Card>
         ))}

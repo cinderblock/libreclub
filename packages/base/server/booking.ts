@@ -134,7 +134,7 @@ export async function beforeCancelling(db: D1Database, sessionId: number, member
            AND ${pastGrace(takenAt('mine'), '?3')} AND NOT EXISTS (
            SELECT 1 FROM booking b WHERE b.session_id = s.id AND b.member_id = m.id AND b.counts = 1) AS counts
        FROM booking mine JOIN session s ON s.id = mine.session_id JOIN member m ON m.id = mine.member_id
-       WHERE mine.session_id = ?1 AND mine.member_id = ?2 AND mine.status = 'booked'`,
+       WHERE mine.session_id = ?1 AND mine.member_id = ?2 AND mine.status = 'booked' AND mine.came_at IS NULL`,
     )
     .bind(sessionId, memberId, now.getTime())
     .first<{ waiting: number; counts: number }>();
@@ -147,15 +147,19 @@ export interface Moved {
   offered: string[];
 }
 
+/** Nobody can give up a spot once staff have checked them in: `here` says that's why. */
 export async function cancelBooking(
   db: D1Database,
   sessionId: number,
   memberId: string,
   now: Date,
-): Promise<{ cancelled: boolean } & Moved> {
+): Promise<{ cancelled: boolean; here: boolean } & Moved> {
   const [before, cancelled, promoted, waiting] = await db.batch([
     db
-      .prepare(`SELECT status FROM booking WHERE session_id = ?1 AND member_id = ?2 AND status <> 'cancelled'`)
+      .prepare(
+        `SELECT status, came_at IS NOT NULL AS here FROM booking
+         WHERE session_id = ?1 AND member_id = ?2 AND status <> 'cancelled'`,
+      )
       .bind(sessionId, memberId),
     db
       .prepare(
@@ -164,7 +168,7 @@ export async function cancelBooking(
              AND (pack_id IS NOT NULL OR (SELECT weekly_limit FROM member WHERE id = ?2) IS NOT NULL)
              AND ${pastGrace(takenAt('booking'), '?3')}
              AND (SELECT ${pastCutoff('s', '?3')} FROM session s WHERE s.id = ?1)
-         WHERE session_id = ?1 AND member_id = ?2 AND status <> 'cancelled'
+         WHERE session_id = ?1 AND member_id = ?2 AND status <> 'cancelled' AND came_at IS NULL
            AND EXISTS (SELECT 1 FROM session WHERE id = ?1 AND starts_at > ?3)
          RETURNING member_id AS memberId`,
       )
@@ -174,8 +178,14 @@ export async function cancelBooking(
   ]);
   const done = memberIds(cancelled).length > 0;
   // Leaving the waitlist frees no spot, so there's nothing new to offer.
-  const freed = done && (before!.results[0] as { status: string }).status === 'booked';
-  return { cancelled: done, promoted: memberIds(promoted), offered: freed ? memberIds(waiting) : [] };
+  const had = before!.results[0] as { status: string; here: number } | undefined;
+  const freed = done && had?.status === 'booked';
+  return {
+    cancelled: done,
+    here: Boolean(had?.here),
+    promoted: memberIds(promoted),
+    offered: freed ? memberIds(waiting) : [],
+  };
 }
 
 /** Lowering capacity never removes anyone who already has a spot. */

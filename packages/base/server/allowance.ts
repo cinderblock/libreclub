@@ -181,6 +181,8 @@ export interface CancelTerms {
   week: string | null;
   /** The last moment to cancel and get it back, for reading. Null when that's any time before it starts. */
   cancelBy: string | null;
+  /** How long that was away when the page was made, so that a wrong clock on the viewer's device doesn't matter. */
+  msLeft: number | null;
   /** Whether giving up the spot they have would still count. */
   late: boolean;
 }
@@ -203,14 +205,14 @@ export function cancelTerms(
   now: number,
 ): CancelTerms {
   const { localDate, startsAt, mine, takenAt, counted, freeCancel, fromPack } = row;
-  const free = { cancelBy: null, late: false, brief: false };
+  const free = { cancelBy: null, msLeft: null, late: false, brief: false };
   if (weeklyLimit === null && !fromPack) return { week: null, ...free };
   const week = weeklyLimit && !fromPack ? weekOf(localDate, weekStart).first : null;
   if (freeCancel || cancelHours === 0) return { week, ...free };
   const cutoff = startsAt - cancelHours * 3_600_000;
   const brief = cutoff <= now;
   const booked = mine === 'booked';
-  if (brief && !booked) return { week, cancelBy: null, late: false, brief };
+  if (brief && !booked) return { week, cancelBy: null, msLeft: null, late: false, brief };
   const until = booked ? Math.min(startsAt, Math.max(cutoff, (takenAt ?? 0) + GRACE)) : cutoff;
   const cancelBy = new Intl.DateTimeFormat('en-US', {
     timeZone,
@@ -220,5 +222,5 @@ export function cancelTerms(
     hour: 'numeric',
     minute: '2-digit',
   }).format(until);
-  return { week, cancelBy, late: brief && (Boolean(counted) || until <= now), brief };
+  return { week, cancelBy, msLeft: until - now, late: brief && (Boolean(counted) || until <= now), brief };
 }

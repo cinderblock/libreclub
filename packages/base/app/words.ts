@@ -10,6 +10,13 @@ export const unbroken = (text: string) => text.replaceAll(' ', '\u00a0');
 export const hoursLong = (hours: number) =>
   hours >= 48 && hours % 24 === 0 ? `${hours / 24} days` : `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
 
+/** Such as "3 h 20 min", for counting down. */
+export function timeLeft(minutes: number) {
+  if (minutes < 1) return unbroken('Under 1 min');
+  const parts = [minutes >= 60 && `${Math.floor(minutes / 60)} h`, minutes % 60 > 0 && `${minutes % 60} min`];
+  return unbroken(parts.filter(Boolean).join(' '));
+}
+
 export const reportTopicNames: Record<ReportTopic, string> = {
   broken: 'Broken or leaking',
   supplies: 'Out of something',
