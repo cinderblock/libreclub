@@ -119,3 +119,22 @@ test('the app on a phone’s home screen has the club’s own icon', async ({ pa
   const { icons } = await (await request.get('/manifest.webmanifest')).json();
   expect(icons.map(({ src }: { src: string }) => src)).toEqual([icon, icon]);
 });
+
+test('the demo’s banner stays away once it’s dismissed, in that browser only', async ({ page, browser, baseURL }) => {
+  const banner = page.getByText('This is an unofficial demo');
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: path.join(import.meta.dirname, '.run/site/banner.png') });
+  await page.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(banner).toBeHidden();
+  for (const url of ['/', '/schedule']) {
+    await page.goto(url);
+    await page.waitForLoadState('networkidle');
+    await expect(banner).toBeHidden();
+  }
+  const other = await (await browser.newContext({ baseURL })).newPage();
+  await other.goto('/');
+  await expect(other.getByText('This is an unofficial demo')).toBeVisible();
+  await other.context().close();
+});

@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Chip,
+  CloseButton,
   ColorSchemeScript,
   Container,
   createTheme,
@@ -119,7 +120,12 @@ export function Layout({ children }: { children: ReactNode }) {
         )}
         <link rel="apple-touch-icon" href={appIconUrl(appIcon)} />
         <link rel="manifest" href="/manifest.webmanifest" />
-        {unofficial && <meta name="robots" content="noindex, nofollow" />}
+        {unofficial && (
+          <>
+            <meta name="robots" content="noindex, nofollow" />
+            <script dangerouslySetInnerHTML={{ __html: hideDismissed }} />
+          </>
+        )}
         <Meta />
         <Links />
       </head>
@@ -138,14 +144,32 @@ export function Layout({ children }: { children: ReactNode }) {
   );
 }
 
-/** So nobody mistakes a demo made for a club for the club's own site. */
+const DISMISSED = 'libreclub-demo-dismissed';
+
+/** Runs before the page shows, because the server can't know who dismissed the banner. Storage can be blocked. */
+const hideDismissed = `try{if(localStorage.getItem('${DISMISSED}'))document.documentElement.dataset.demoDismissed=''}catch{}`;
+
+function dismiss() {
+  document.documentElement.dataset.demoDismissed = '';
+  try {
+    localStorage.setItem(DISMISSED, 'yes');
+  } catch (error) {
+    // It comes back on the next visit.
+    console.warn('This browser doesn’t let the demo remember that', error);
+  }
+}
+
+/** So nobody mistakes a demo made for a club for the club's own site. Stays until it's dismissed in this browser. */
 function Unofficial() {
   const { unofficial, words } = useClub();
   if (!unofficial) return null;
   return (
     <aside className={classes.unofficial}>
-      This is an unofficial demo, not the real {unofficial.club} website. The people and {words.session.many} are made
-      up. <a href={unofficial.url}>Go to the real website</a>
+      <div>
+        This is an unofficial demo, not the real {unofficial.club} website. The people and {words.session.many} are made
+        up. <a href={unofficial.url}>Go to the real website</a>
+      </div>
+      <CloseButton aria-label="Dismiss" c="inherit" variant="transparent" size="lg" onClick={dismiss} />
     </aside>
   );
 }
