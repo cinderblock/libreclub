@@ -2,7 +2,19 @@
  * Booking time with a host. Like the base's booking, every write decides in the same statement, so two people can't
  * take the same time.
  */
+import { pastCutoff } from '../../base/server/allowance';
+import { needsPack, packFor, type PackKind } from '../../base/server/packs';
 import { clubToday, DAYS_AHEAD } from '../../base/server/schedule';
+
+/** One booking takes one from a pack, however many people come. */
+export const trainingPacks: PackKind = {
+  kind: 'training',
+  words: () => ({ one: 'training session', many: 'training sessions' }),
+  // A request holds its place until the host answers, or it's too late to.
+  used: (pack, now) =>
+    `(SELECT count(*) FROM training_booking paid WHERE paid.pack_id = ${pack}.id
+        AND (paid.status = 'booked' OR paid.counts = 1 OR (paid.status = 'asked' AND paid.starts_at > ${now})))`,
+};
 
 export interface Coach {
   id: string;
@@ -142,17 +154,23 @@ export interface Request {
   note: string;
 }
 
-/** Takes a time, or asks for it if the host confirms each one. Null if it can't be had, such as when it's taken. */
+/**
+ * Takes a time, or asks for it if the host confirms each one. Null if it can't be had, such as when it's taken.
+ * It comes from the member's pack if they have one, and at some clubs they need one.
+ */
 export async function ask(db: D1Database, request: Request, timeZone: string, now: Date) {
   const { coach, member, date, minutes, people, note } = request;
+  // Not outside, because the base's packs load this module first.
+  const pack = packFor(trainingPacks, '?2', '?3', '?7');
   return db
     .prepare(
       `INSERT INTO training_booking
-         (coach_id, member_id, local_date, starts_at, ends_at, people, note, status, created_at)
-       SELECT c.member_id, ?2, ?3, ?4, ?4 + c.minutes * 60000, ?5, ?6, iif(c.asks_first, 'asked', 'booked'), ?7
+         (coach_id, member_id, local_date, starts_at, ends_at, people, note, status, created_at, pack_id)
+       SELECT c.member_id, ?2, ?3, ?4, ?4 + c.minutes * 60000, ?5, ?6, iif(c.asks_first, 'asked', 'booked'), ?7, ${pack}
        FROM training_coach c JOIN member m ON m.id = c.member_id
        WHERE c.member_id = ?1 AND c.member_id <> ?2 AND c.offers AND m.role <> 'member'
          AND ?5 BETWEEN 1 AND c.most_people AND ?4 >= ?7 + c.notice_hours * 3600000 AND ?3 <= ?8
+         AND (NOT ${needsPack(trainingPacks.kind)} OR ${pack} IS NOT NULL)
          AND EXISTS (
            SELECT 1 FROM training_hours h
            WHERE h.coach_id = c.member_id AND h.weekday = ?9 AND h.starts <= ?10 AND h.ends >= ?10 + c.minutes
@@ -200,11 +218,13 @@ export function answer(db: D1Database, id: number, coach: string, yes: boolean, 
     .first<Changed>();
 }
 
-/** Either side can, until it starts. */
+/** Either side can, until it starts. A member who does it after the club's cutoff doesn't get it back in their pack. */
 export function cancel(db: D1Database, id: number, person: string, now: Date) {
   return db
     .prepare(
-      `UPDATE training_booking SET status = 'cancelled', changed_at = ?3
+      `UPDATE training_booking SET status = 'cancelled', changed_at = ?3,
+         counts = status = 'booked' AND pack_id IS NOT NULL AND ?2 = member_id
+           AND ${pastCutoff('training_booking', '?3')}
        WHERE id = ?1 AND ?2 IN (coach_id, member_id) AND status IN ('asked', 'booked') AND starts_at > ?3
        RETURNING coach_id AS coachId, member_id AS memberId`,
     )
@@ -224,6 +244,10 @@ export interface Booked {
   people: number;
   note: string;
   status: 'asked' | 'booked';
+  /** The name of the pack it came from. */
+  pack: string | null;
+  /** Whether it's too late for the member to cancel and get it back in their pack. */
+  late: number;
 }
 
 /**
@@ -234,8 +258,10 @@ export async function trainingOf(db: D1Database, person: string | null, from: st
   const { results } = await db
     .prepare(
       `SELECT b.id, b.coach_id AS coachId, c.name AS coach, b.member_id AS memberId, m.name AS member,
-         b.local_date AS localDate, b.starts_at AS startsAt, b.ends_at AS endsAt, b.people, b.note, b.status
+         b.local_date AS localDate, b.starts_at AS startsAt, b.ends_at AS endsAt, b.people, b.note, b.status,
+         p.name AS pack, p.id IS NOT NULL AND b.status = 'booked' AND ${pastCutoff('b', '?4')} AS late
        FROM training_booking b JOIN auth_user c ON c.id = b.coach_id JOIN auth_user m ON m.id = b.member_id
+         LEFT JOIN pack p ON p.id = b.pack_id
        WHERE (?1 IS NULL OR ?1 IN (b.coach_id, b.member_id)) AND b.local_date >= ?2 AND b.local_date < ?3
          AND (b.status = 'booked' OR (b.status = 'asked' AND b.starts_at > ?4))
        ORDER BY b.starts_at`,

@@ -99,7 +99,7 @@ Then, on your phone or computer:
 1. On the **Me** page, enter your name and add a passkey, so you don't need an email next time.
 2. Under **Manage** and **Club settings**, set your club's name, logo, and color, and what you call your sessions and hosts, such as "classes" and "coaches".
 3. Under **Weekly sessions**, add your schedule. The menu uses your own word for sessions.
-4. Under **Members**, add your staff, then your members. They sign in with the address you enter.
+4. Under **Members**, add your staff, then your members. They sign in with the address you enter. To set a member's weekly limit or paid-through date, select **Edit membership** next to their name. If you sell packs, define them under **Packs** first, then select **Give a pack** next to a member's name.
 5. If your club has no website, write one under **Website**, then select **Publish**. Until you do, your address goes straight to the schedule.
 6. If you turned on the gym module, add the lifts and workouts you track under **Exercises**, then write each day under **Workouts**. A workout can repeat for several weeks.
 7. If you turned on the training module, each host who trains people opens **Manage** and **Training**, adds their hours, and turns on **Members can book training with me**.

@@ -2,19 +2,39 @@ import { Anchor, Badge, Button, Card, Group, SegmentedControl, Stack, Text, Titl
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { data, isRouteErrorResponse, Link, useNavigate, useNavigation } from 'react-router';
 import modules from '#modules';
-import { cancelTerms, longDate, weekOf, weeksBetween, type CancelTerms } from '../../server/allowance';
+import {
+  cancelTerms,
+  packTerms,
+  weekOf,
+  weeksBetween,
+  type Barred,
+  type CancelTerms,
+  type PackTerms,
+} from '../../server/allowance';
 import { CHECK_IN_EARLY, CHECK_IN_LATE, keptTrack } from '../../server/attendance';
 import { beforeCancelling, book, cancelBooking, promotes, reachedMinimum, type BookResult } from '../../server/booking';
 import { appContext, type App } from '../../server/context';
 import type { ScheduleEntry } from '../../server/module';
 import { tellMinimum, tellMoved } from '../../server/notify';
+import { sessionPacks, usablePacks } from '../../server/packs';
 import { closedWeekdays, clubToday, DAYS_AHEAD, planned } from '../../server/schedule';
-import { minutesOf, sessionTime, zoneName } from '../../server/time';
+import { longDate, minutesOf, sessionTime, zoneName } from '../../server/time';
 import { isStaff, viewerContext } from '../../server/viewer';
 import { BookButton, Standing, useBooking } from '../booking';
 import type { BookingAnswer } from '../optimistic';
+import { MyPacks } from '../packs';
 import { pageTitle, useClub } from '../root';
-import { CancelBy, CancelRule, StopBar, useWeeks, WeekBar, WeekCounter, WeekHeading, type ShownWeek } from '../week';
+import {
+  afterPaid,
+  CancelBy,
+  CancelRule,
+  StopBar,
+  useWeeks,
+  WeekBar,
+  WeekCounter,
+  WeekHeading,
+  type ShownWeek,
+} from '../week';
 import { unbroken } from '../words';
 import type { Route } from './+types/schedule';
 import styles from './schedule.module.css';
@@ -35,11 +55,13 @@ interface Row {
   localDate: string;
   counted: number;
   freeCancel: number | null;
+  /** The pack it came from, while it counts. */
+  packId: number | null;
   /** How many were checked in. Null if nobody kept track. */
   came: number | null;
 }
 
-interface Listed extends Omit<Row, 'hosting' | 'promotes' | 'counted'>, CancelTerms {
+interface Listed extends Omit<Row, 'hosting' | 'promotes' | 'counted'>, CancelTerms, PackTerms {
   hosting: boolean;
   promotes: boolean;
   counted: boolean;
@@ -50,8 +72,6 @@ interface Listed extends Omit<Row, 'hosting' | 'promotes' | 'counted'>, CancelTe
   minutes: number;
   started: boolean;
   ended: boolean;
-  /** After the day the viewer is paid through. */
-  unpaid: boolean;
   /** For staff, from when people arrive until a while after, if nobody was checked in by then. */
   checkIn: boolean;
 }
@@ -125,6 +145,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const viewer = context.get(viewerContext);
   const now = new Date();
   const today = clubToday(club.timeZone, now);
+  const packs = await usablePacks(d1, viewer.id, sessionPacks.kind, { words: club.words, today }, now);
   const { searchParams } = new URL(request.url);
   const asked = (name: string) => Math.trunc(Number(searchParams.get(name)) || 0);
   const ahead = Math.min(MOST_WEEKS, Math.max(STEP, asked('weeks')));
@@ -144,6 +165,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
          max(CASE WHEN b.member_id = ?3 THEN b.status END) AS mine,
          max(CASE WHEN b.member_id = ?3 THEN b.free_cancel END) AS freeCancel,
          EXISTS (SELECT 1 FROM booking c WHERE c.session_id = s.id AND c.member_id = ?3 AND c.counts = 1) AS counted,
+         (SELECT pack_id FROM booking c WHERE c.session_id = s.id AND c.member_id = ?3
+            AND (c.status = 'booked' OR c.counts = 1) ORDER BY c.counts DESC LIMIT 1) AS packId,
          iif(${keptTrack('s')}, count(b.came_at), NULL) AS came,
          s.host_id IS ?3 AS hosting, ${promotes('s', '?4')} AS promotes, s.local_date AS localDate
        FROM session s
@@ -178,18 +201,19 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const days = new Map(weeks.flatMap(week => week.days).map(day => [day.date, day]));
 
   for (const row of results) {
+    const terms = packTerms(viewer, packs, row);
     days.get(row.localDate)!.sessions.push({
       ...row,
       hosting: Boolean(row.hosting),
       promotes: Boolean(row.promotes),
       counted: Boolean(row.counted),
-      ...cancelTerms(viewer, club, row, now.getTime()),
+      ...terms,
+      ...cancelTerms(viewer, club, { ...row, ...terms }, now.getTime()),
       ...sessionTime(new Date(row.startsAt), new Date(row.endsAt), club.timeZone),
       minutes: minutesOf(row.startsAt, club.timeZone),
       started: row.startsAt <= now.getTime(),
       ended: row.endsAt <= now.getTime(),
       came: isStaff(viewer) ? row.came : null,
-      unpaid: viewer.paidThrough !== null && row.localDate > viewer.paidThrough,
       checkIn:
         isStaff(viewer) &&
         row.status === 'scheduled' &&
@@ -252,7 +276,13 @@ export async function loader({ context, request }: Route.LoaderArgs) {
         ...week,
         bookable: week.first <= lastBookable && (viewer.paidThrough === null || week.first <= viewer.paidThrough),
       })),
-    paidThrough: viewer.paidThrough ? { date: viewer.paidThrough, long: longDate(viewer.paidThrough) } : null,
+    paidThrough:
+      viewer.paidThrough && viewer.weeklyLimit !== 0
+        ? { date: viewer.paidThrough, long: longDate(viewer.paidThrough) }
+        : null,
+    packs,
+    /** Whether they can't book anything until the club gives them a pack. */
+    needsPack: viewer.weeklyLimit === 0 && packs.length === 0,
     cancelHours: club.cancelHours,
     weeksAhead: DAYS_AHEAD / 7,
   };
@@ -274,10 +304,7 @@ export async function clientLoader({ serverLoader }: Route.ClientLoaderArgs): Pr
 // Also for the page the server sent, so there's always something to fall back on.
 clientLoader.hydrate = true as const;
 
-const problems: Record<
-  Exclude<Extract<BookResult, { ok: false }>['reason'], 'hosting' | 'week-used' | 'unpaid'>,
-  string
-> = {
+const problems: Record<Exclude<Extract<BookResult, { ok: false }>['reason'], 'hosting' | Barred>, string> = {
   'already-booked': 'You already have a spot.',
   'not-found': 'This is no longer on the schedule.',
   cancelled: 'This has been cancelled.',
@@ -307,6 +334,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Bo
       const { host, session } = app.club.words;
       if (result.reason === 'hosting') return { problem: `You’re the ${host.one} for this ${session.one}.` };
       if (result.reason === 'week-used') return { problem: `You’ve used all your ${session.many} for that week.` };
+      if (result.reason === 'no-pack') return { problem: 'You need a pack to book this. Ask the club for one.' };
       if (result.reason === 'unpaid')
         return { problem: `Paid through ${longDate(viewer.paidThrough!)}. Renew with the club to book after that.` };
       return { problem: problems[result.reason] };
@@ -428,7 +456,7 @@ function SessionCard({ session, usedUp, staff }: { session: Listed; usedUp: bool
   const booking = useBooking(session);
   const scheduled = session.status === 'scheduled';
   const open = scheduled && !session.ended;
-  const barred = session.unpaid && !session.mine && !session.started;
+  const barred = session.barred && !session.mine && !session.started;
   return (
     <Card
       withBorder
@@ -471,7 +499,11 @@ function SessionCard({ session, usedUp, staff }: { session: Listed; usedUp: bool
         </Badge>
       )}
       {scheduled && !session.started && !barred && (
-        <BookButton booking={booking} blocked={session.unpaid ? 'unpaid' : usedUp ? 'limit' : undefined} />
+        <BookButton
+          booking={booking}
+          blocked={session.barred ?? (usedUp && !session.hasPack && !session.counted ? 'week-used' : undefined)}
+          withPack={session.usesPack || (usedUp && !session.counted)}
+        />
       )}
     </Card>
   );
@@ -526,7 +558,7 @@ interface DayProps {
   /** Only a strip in the calendar, because nothing is ever on that weekday. */
   narrow: boolean;
   staff: boolean;
-  /** After the day the viewer is paid through. */
+  /** After the day the viewer is paid through, without a pack. */
   unpaid: boolean;
 }
 
@@ -593,7 +625,7 @@ function NothingLeft({ days, past }: { days: Day[]; past: boolean }) {
 
 export default function Schedule({ loaderData }: Route.ComponentProps) {
   const { weeks, links, back, earlier, more, staff, zone, allowance, cancelHours, weeksAhead }: Loaded = loaderData;
-  const { paidThrough, failed = false }: Loaded = loaderData;
+  const { packs, needsPack, paidThrough, failed = false }: Loaded = loaderData;
   const closed = loaderData.closed.filter(day => weeks.every(week => week.days[day - 1]!.entries.length === 0));
   const unpaid = (date: string) => paidThrough !== null && date > paidThrough.date;
   const { words } = useClub();
@@ -607,6 +639,8 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
   );
   const all = weeks.flatMap(week => week.days);
   const lastDay = all.at(-1)!.date;
+  /** Whether a pack still works after the day they're paid through. */
+  const goesOn = packs.some(({ endsOn }) => endsOn === null || (paidThrough !== null && endsOn > paidThrough.date));
   const firstUnpaid = all.find(day => unpaid(day.date) && day.when !== 'past' && !isOver(day));
   const ahead = weeks.length - back;
   const lookBack = useLookBack(back);
@@ -664,7 +698,8 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
           />
         </Group>
       </Group>
-      {allowance.length > 0 && <CancelRule hours={cancelHours} />}
+      {(packs.length > 0 || needsPack) && <MyPacks packs={packs} needed={needsPack} />}
+      {allowance.length + packs.length > 0 && <CancelRule hours={cancelHours} />}
       {earlier && <EarlierWeeks back={back} ahead={ahead} failed={failed} />}
       {empty ? (
         <Text>
@@ -753,11 +788,12 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                             }
                             weeksAhead={weeksAhead}
                             paidThrough={stopsUnpaid ? paidThrough!.long : null}
+                            pack={goesOn}
                           />
                         )}
                         {day === firstUnpaid && (
                           <Text size="sm" mt="lg" className={styles.listOnly} data-unpaid>
-                            Paid through {unbroken(paidThrough!.long)}. Renew with the club to book after that.
+                            Paid through {unbroken(paidThrough!.long)}. {afterPaid(goesOn)}
                           </Text>
                         )}
                         <DaySection
@@ -767,7 +803,9 @@ export default function Schedule({ loaderData }: Route.ComponentProps) {
                           shown={shown}
                           narrow={isNarrow(column + 1)}
                           staff={staff}
-                          unpaid={unpaid(day.date)}
+                          unpaid={
+                            unpaid(day.date) && !packs.some(({ endsOn }) => endsOn === null || day.date <= endsOn)
+                          }
                         />
                       </Fragment>
                     );

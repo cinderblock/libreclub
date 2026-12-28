@@ -1,4 +1,7 @@
-/** Sample training for a demo: one host confirms each request, and the other takes bookings right away. */
+/**
+ * Sample training for a demo: one host confirms each request, and the other takes bookings right away. The visitor's
+ * comes from a pack.
+ */
 import type { Module } from '../../base/server/module';
 
 export const clearDemo: Module['demo']['clear'] = db =>
@@ -47,6 +50,13 @@ export const fillDemo: Module['demo']['fill'] = (db, { today, now, timeZone, vis
     ...[2, 4].map(weekday => ({ role: 'owner', weekday, starts: 10 * HOUR, ends: 13 * HOUR })),
   ];
   return [
+    db.prepare(`INSERT INTO pack_type (name, kind, uses, days) VALUES ('5 one-on-ones', 'training', 5, 90)`),
+    db
+      .prepare(
+        `INSERT INTO pack (member_id, name, kind, uses, ends_on, created_at)
+         SELECT ?1, name, kind, uses, ?2, ?3 FROM pack_type WHERE kind = 'training'`,
+      )
+      .bind(visitor, Temporal.PlainDate.from(today).add({ days: 75 }).toString(), now.getTime()),
     db.prepare(
       `INSERT INTO training_coach (member_id, offers, minutes, most_people, asks_first, notice_hours, note)
        SELECT id, 1, iif(role = 'staff', 60, 45), iif(role = 'staff', 3, 1), role = 'staff', 24,
@@ -63,9 +73,10 @@ export const fillDemo: Module['demo']['fill'] = (db, { today, now, timeZone, vis
       .bind(JSON.stringify(hours)),
     db
       .prepare(
-        `INSERT INTO training_booking (coach_id, member_id, local_date, starts_at, ends_at, people, note, status, created_at)
+        `INSERT INTO training_booking (coach_id, member_id, local_date, starts_at, ends_at, people, note, status, created_at, pack_id)
          SELECT m.id, b.value ->> 'member', b.value ->> 'date', b.value ->> 'starts', b.value ->> 'ends',
-           b.value ->> 'people', b.value ->> 'note', b.value ->> 'status', ?2
+           b.value ->> 'people', b.value ->> 'note', b.value ->> 'status', ?2,
+           (SELECT id FROM pack WHERE member_id = b.value ->> 'member' AND kind = 'training')
          FROM json_each(?1) b JOIN member m ON m.role = b.value ->> 'role' ORDER BY b.key`,
       )
       .bind(JSON.stringify(bookings), now.getTime()),

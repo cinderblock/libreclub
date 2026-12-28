@@ -76,7 +76,9 @@ function AddPerson({ others }: { others: Other[] }) {
       />
       {added && (
         <Alert role="status" color={added.over ? 'yellow' : undefined} mt="xs">
-          Checked in {unbroken(added.name)}.{added.over === 'unpaid' && ' They aren’t paid through this day.'}
+          Checked in {unbroken(added.name)}.{added.pack && ` Used one from their pack: ${added.pack}.`}
+          {added.over === 'no-pack' && ` They have no pack to cover this ${words.session.one}.`}
+          {added.over === 'unpaid' && ' They aren’t paid through this day.'}
           {added.over === 'week-used' && ` They had already used up their ${words.session.many} for the week.`}
         </Alert>
       )}

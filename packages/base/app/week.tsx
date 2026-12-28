@@ -5,7 +5,7 @@ import type { CancelTerms, Week } from '../server/allowance';
 import { costs, guess, isFull, type BookingAnswer, type Spots } from './optimistic';
 import { useClub } from './root';
 import styles from './week.module.css';
-import { unbroken } from './words';
+import { hoursLong, unbroken } from './words';
 
 /** A session on the page, and what it means for the viewer's week. */
 export interface Weekly extends Spots, CancelTerms {
@@ -208,6 +208,10 @@ export function WeekBar({ week, column, days, continued, startsHere, endsHere, c
   );
 }
 
+/** What to do about booking after the day someone is paid through. */
+export const afterPaid = (pack: boolean) =>
+  pack ? 'After that, bookings come from your pack.' : 'Renew with the club to book after that.';
+
 interface StopProps {
   column: number;
   /** Whether the last bar ended right before it. In later rows, it only goes on. */
@@ -215,11 +219,13 @@ interface StopProps {
   weeksAhead: number;
   /** The day the member is paid through, when that's the reason. */
   paidThrough: string | null;
+  /** Whether they have a pack to use after that. */
+  pack: boolean;
   className?: string;
 }
 
 /** Takes over where the bars stop, to the end of the row, and says why there are no more. */
-export function StopBar({ column, startsHere, weeksAhead, paidThrough, className = '' }: StopProps) {
+export function StopBar({ column, startsHere, weeksAhead, paidThrough, pack, className = '' }: StopProps) {
   return (
     <div
       className={`${styles.bar} ${styles.stop} ${className}`}
@@ -232,7 +238,7 @@ export function StopBar({ column, startsHere, weeksAhead, paidThrough, className
         {paidThrough ? `Paid through ${unbroken(paidThrough)}` : 'Not open yet'}
         <span className={styles.why}>
           {paidThrough
-            ? '. Renew with the club to book after that.'
+            ? `. ${afterPaid(pack)}`
             : `. Booking opens ${weeksAhead} ${weeksAhead === 1 ? 'week' : 'weeks'} ahead.`}
         </span>
       </Text>
@@ -273,25 +279,26 @@ export function WeekHeading({ title, range, note, className = '' }: HeadingProps
   );
 }
 
-/** The club's rule, once per page. */
-export function CancelRule({ hours }: { hours: number }) {
+/** The club's rule, once per page. `thing` is what it's about, if that isn't only sessions. */
+export function CancelRule({ hours, thing }: { hours: number; thing?: string }) {
   const { words } = useClub();
+  const one = thing ?? words.session.one;
   return (
     <Text size="sm" c="dimmed">
       {hours === 0
-        ? `Cancel any time before a ${words.session.one} starts to get it back.`
-        : `Cancel at least ${hours} ${hours === 1 ? 'hour' : 'hours'} ahead to get a ${words.session.one} back.`}
+        ? `Cancel any time before a ${one} starts to get it back.`
+        : `Cancel at least ${hoursLong(hours)} ahead to get a ${one} back.`}
     </Text>
   );
 }
 
 /**
- * When this session can still be cancelled and given back. Nothing for members without a weekly limit. With `roomy`,
+ * When this session can still be cancelled and given back. Nothing if it comes from neither a weekly limit nor a pack. With `roomy`,
  * it's as tall as the longest of these, so that booking doesn't move what's below.
  */
 export function CancelBy({ session, roomy }: { session: Weekly; roomy?: boolean }) {
-  if (!session.week) return null;
   const { mine, late, counted, cancelBy } = session;
+  if (!session.week && !late && !cancelBy) return null;
   // Waiting doesn't count, and whoever is moved up this late can still cancel.
   if (late && !counted && mine !== 'booked' && (mine || isFull(session))) return null;
   const text =

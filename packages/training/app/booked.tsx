@@ -5,7 +5,11 @@ import { useState } from 'react';
 import { useFetcher } from 'react-router';
 import type { Booked } from '../server/training';
 
-export interface Shown extends Pick<Booked, 'id' | 'coach' | 'member' | 'people' | 'note' | 'status'> {
+export interface Shown extends Pick<Booked, 'id' | 'coach' | 'member' | 'people' | 'note' | 'status' | 'pack'> {
+  /** Whether cancelling now would still use up their pack. */
+  late: boolean;
+  /** For the member: the last moment to cancel and get it back in their pack, for reading. */
+  cancelBy?: string | null;
   day: string;
   start: string;
   end: string;
@@ -18,6 +22,8 @@ export const toShown = (row: Booked, timeZone: string): Shown => ({
   people: row.people,
   note: row.note,
   status: row.status,
+  pack: row.pack,
+  late: Boolean(row.late),
   ...sessionTime(new Date(row.startsAt), new Date(row.endsAt), timeZone),
 });
 
@@ -49,6 +55,16 @@ export function BookedCard({ row, giving, others = false }: { row: Shown; giving
         {others ? `${unbroken(row.coach)} with ${unbroken(row.member)}` : `With ${unbroken(name)}`}
         {row.people > 1 && ` · ${unbroken(`${row.people} people`)}`}
       </Text>
+      {row.pack && (
+        <Text size="sm" c="dimmed">
+          {giving ? `From their pack: ${row.pack}` : `From your pack: ${row.pack}`}
+        </Text>
+      )}
+      {row.cancelBy && (
+        <Text size="sm" c={row.late ? undefined : 'dimmed'}>
+          {row.late ? 'Cancelling now still counts' : `Cancel by ${unbroken(row.cancelBy)}`}
+        </Text>
+      )}
       {row.note && (
         <Text size="sm" c="dimmed" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
           {giving ? '' : 'You wrote: '}“{row.note}”
@@ -62,6 +78,11 @@ export function BookedCard({ row, giving, others = false }: { row: Shown; giving
       {!others && (
         <fetcher.Form method="post">
           <input type="hidden" name="id" value={row.id} />
+          {asking === 'cancel' && row.late && !giving && (
+            <Text size="sm" mt="xs" role="alert">
+              It’s too late to get this back in your pack, so it still counts.
+            </Text>
+          )}
           <Group gap="xs" mt="xs">
             {asking ? (
               <>

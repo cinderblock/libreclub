@@ -89,6 +89,24 @@ Cameron's request (2026-12-26): members often get a number of sessions a week, a
 - **Paid through** (Cameron, 2026-12-27): staff can give a member a last day they can book (`member.paid_through`, empty for no end). It's checked in the same SQL as the limit (`hasRoom`), so the waitlist also passes them over. Spots they already have stay, and the date moves only when staff change it: the app takes no payments.
 - **Not built:** a different cutoff for one weekly session, named plans, and carrying unused sessions over.
 
+## Packs
+
+Cameron's request (2026-12-27): each gym sets its own rules, or sells packs for different kinds of booking, one-on-one or group. His yes: 2026-12-28.
+
+- **An owner makes the packs** the club offers (`/manage/packs`): a name, what it's for, how many, and how many days it's good for. **Staff give them** to members on the Members page, and can change how many or the last day. A pack nobody used any of can be removed.
+- **A pack keeps its own copy** of the name and number, so changing what's offered never changes what someone has.
+- **The app takes no payments** and shows no prices. Staff take payment as they do now.
+- **Kinds:** the base has sessions, and a module adds its own (`packs` in `server/module.ts`). Training does.
+- **What's left is never stored.** Each booking says which pack it came from (`pack_id`), and `server/packs.ts` counts them. So a cancellation in time, or by the club, gives it back by itself.
+- **A member's membership covers any number, a few each week, or nothing** (`weekly_limit` empty, a number, or 0). A booking comes from their week if that covers it, then from the pack that ends first. After the day they're paid through, only packs count.
+- **The button says "Book (pack)"**, with its own icon in the calendar, when it would use one, so nobody uses one up without knowing.
+- **The same cutoff as weekly limits.** A late cancellation or a no-show still counts. Coming back to the same session takes nothing more.
+- **A place on the waitlist costs nothing** until it turns into a spot. The waitlist passes over anyone whose pack is empty by then.
+- **Training:** a request holds one from the pack until the host answers. If the host cancels, the member always gets it back. One booking takes one, however many people come. An owner can say that members need a pack for it (`pack_rule`). Otherwise it's used if they have one.
+- **A session cancelled from a full week frees the week, not the pack** that paid for another one that week.
+- **`ON DELETE SET NULL` is written into the migrations by hand,** because drizzle-kit leaves it out when it adds a column.
+- **Not built:** packs for only some weekly sessions, starting the days at the first visit, sharing a pack, telling a member it's running out, and a report of what was given.
+
 ## Schedule views
 
 Cameron's request (2026-12-26): the schedule should look like an endless weekly calendar, at least on desktop, with a couple of views and the choice saved in the browser.
@@ -134,10 +152,10 @@ Cameron's request (2026-12-27): regular sessions and individual training happen 
 - **Open times** come from the hours, in steps of the host's own length, as far as the schedule is filled in. Taken times, sessions they host, and days off are left out.
 - **A request holds the time** until the host answers. One that nobody answers before it starts goes away.
 - **One statement decides** (`ask` in `server/training.ts`), so two people can't get the same time.
-- **For now, weekly limits, the cancellation cutoff, and paid-through dates don't apply to training.** It's usually paid for separately. Either side can cancel until it starts.
+- **Weekly limits and paid-through dates don't apply to training,** because it's usually paid for separately. Packs do (see "Packs"). Either side can cancel until it starts, and the cutoff only matters for a pack.
 - **Requests waiting for an answer** are counted in the menu, next to open reports.
 - **Owners see everyone's** under Manage. Only the host answers or changes their own.
-- **Not built:** repeating training every week, staff booking for a member, packages of sessions, training in the insights, and a warning when a new weekly session lands on booked training.
+- **Not built:** repeating training every week, staff booking for a member, training in the insights, and a warning when a new weekly session lands on booked training.
 
 ## Assessments module
 
@@ -192,7 +210,8 @@ Cameron's request (2026-12-27): assessments that hosts manage, linked to the sca
 - [x] Gemini 4 Neon review of those three (2026-12-27). Not taken: converting numbers already typed when staff switch units. The labels show the unit instead.
 - [x] Scan the QR code on an InBody 380 sheet, with a Gemini 4 Neon review whose suggestions were all taken (2026-12-27)
 - [ ] Check a second InBody 380 sheet, for visceral fat level
-- [ ] Passes or plans, such as 10 group sessions or 5 of training. Waiting for Cameron's answer.
+- [x] Packs, such as 10 group sessions or 5 of training (see "Packs", 2026-12-28)
+- [x] Gemini 4 Neon review of packs (2026-12-28). Not taken: saying "used" instead of "still counts" after a late cancellation, because weekly limits say it too.
 - [ ] Editing a series, one-off sessions
 - [ ] Removing or pausing a member, plans tracked by staff, photo, emergency contact
 - [x] Gym module: daily workout, scores, personal records, leaderboards (see "Gym module")

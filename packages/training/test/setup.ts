@@ -8,6 +8,16 @@ await applyD1Migrations(env.DB, TRAINING_MIGRATIONS!, 'training_migrations');
 
 beforeEach(async () => {
   // Children before parents, so foreign keys hold.
-  const tables = ['training_booking', 'training_day_off', 'training_hours', 'training_coach', 'booking', 'session'];
-  await env.DB.batch([...tables, 'member', 'auth_user'].map(table => env.DB.prepare(`DELETE FROM ${table}`)));
+  const tables = [
+    'training_booking',
+    'training_day_off',
+    'training_hours',
+    'training_coach',
+    'pack_rule',
+    'booking',
+    'session',
+  ];
+  await env.DB.batch(
+    [...tables, 'pack', 'pack_type', 'member', 'auth_user'].map(table => env.DB.prepare(`DELETE FROM ${table}`)),
+  );
 });

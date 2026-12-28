@@ -8,6 +8,13 @@
       "when": 1798364574107,
       "tag": "0000_training",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798450702712,
+      "tag": "0001_packs",
+      "breakpoints": true
     }
   ]
 }

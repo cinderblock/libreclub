@@ -1,7 +1,7 @@
 import type { Module } from '@libreclub/base/server/module';
 import { clearDemo, fillDemo } from './server/demo';
 import { trainingNotices } from './server/tell';
-import { coachesFor, trainingOf, upcomingOf } from './server/training';
+import { coachesFor, trainingOf, trainingPacks, upcomingOf } from './server/training';
 
 /** Time with one of the hosts, for one person or a few together. */
 export default {
@@ -42,6 +42,7 @@ export default {
       };
     });
   },
+  packs: [trainingPacks],
   notices: trainingNotices,
   demo: { clear: clearDemo, fill: fillDemo },
 } satisfies Module as Module;

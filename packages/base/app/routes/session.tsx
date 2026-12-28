@@ -15,20 +15,23 @@ import {
 import modules from '#modules';
 import { useState } from 'react';
 import { data, Form, Link, useNavigation } from 'react-router';
-import { cancelTerms, longDate, weeksBetween } from '../../server/allowance';
+import { cancelTerms, packTerms, weeksBetween } from '../../server/allowance';
 import { addWalkIn, CHECK_IN_EARLY, checkIn, setNobodyCame, type WalkIn } from '../../server/attendance';
 import { promotes, setCapacity } from '../../server/booking';
 import { appContext } from '../../server/context';
 import { tellCancelled, tellFeedback, tellMoved } from '../../server/notify';
+import { sessionPacks, usablePacks } from '../../server/packs';
 import { FEEDBACK_DAYS, feedbackSchema, giveFeedback } from '../../server/reports';
-import { sessionTime, zoneName } from '../../server/time';
+import { clubToday } from '../../server/schedule';
+import { longDate, sessionTime, zoneName } from '../../server/time';
 import { isStaff, requireStaff, viewerContext } from '../../server/viewer';
 import { BookButton, Standing, useBooking } from '../booking';
 import { CheckIn, type Other } from '../check-in';
 import { ListMotion } from '../list-motion';
 import { peopleAfter, type Person } from '../optimistic';
+import { MyPacks } from '../packs';
 import { pageTitle, useClub } from '../root';
-import { CancelBy, CancelRule, useWeeks, WeekCounter } from '../week';
+import { afterPaid, CancelBy, CancelRule, useWeeks, WeekCounter } from '../week';
 import { capitalize, unbroken } from '../words';
 import type { Route } from './+types/session';
 
@@ -58,7 +61,9 @@ export async function loader({ context, params }: Route.LoaderArgs) {
          s.host_id IS ?2 AS hosting, s.minimum, s.cancel_reason AS cancelReason, s.nobody_came AS nobodyCame, ${promotes('s', '?3')} AS promotes,
          s.local_date AS localDate,
          EXISTS (SELECT 1 FROM booking WHERE session_id = s.id AND member_id = ?2 AND counts = 1) AS counted,
-         (SELECT free_cancel FROM booking WHERE session_id = s.id AND member_id = ?2 AND status = 'booked') AS freeCancel
+         (SELECT free_cancel FROM booking WHERE session_id = s.id AND member_id = ?2 AND status = 'booked') AS freeCancel,
+         (SELECT pack_id FROM booking WHERE session_id = s.id AND member_id = ?2 AND (status = 'booked' OR counts = 1)
+          ORDER BY counts DESC LIMIT 1) AS packId
        FROM session s LEFT JOIN auth_user u ON u.id = s.host_id WHERE s.id = ?1`,
     )
     .bind(params.id, viewer.id, now)
@@ -78,6 +83,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       localDate: string;
       counted: number;
       freeCancel: number | null;
+      packId: number | null;
     }>();
   if (!row) throw data(null, { status: 404 });
 
@@ -105,11 +111,20 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const mine = places.find(place => place.memberId === viewer.id)?.status ?? null;
   const open = row.status === 'scheduled' && row.startsAt > now;
   const links = await Promise.all(modules.map(module => module.sessionLinks(app, row)));
+  const bookable = open && !row.hosting;
+  const about = { words: club.words, today: clubToday(club.timeZone, new Date(now)) };
+  const packs = bookable ? await usablePacks(d1, viewer.id, sessionPacks.kind, about, new Date(now)) : [];
+  const terms = packTerms(viewer, packs, { ...row, mine });
+  const pack =
+    row.packId === null
+      ? null
+      : await d1.prepare(`SELECT name FROM pack WHERE id = ?`).bind(row.packId).first<string>('name');
   return {
     links: links.flat(),
     session: {
       ...row,
-      ...cancelTerms(viewer, club, row, now),
+      ...terms,
+      ...cancelTerms(viewer, club, { ...row, ...terms }, now),
       counted: Boolean(row.counted),
       ...sessionTime(new Date(row.startsAt), new Date(row.endsAt), club.timeZone),
       hosting: Boolean(row.hosting),
@@ -118,13 +133,16 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       waiting: places.filter(place => place.status === 'waitlisted').length,
       mine,
     },
+    /** The pack that the viewer's spot came from. */
+    pack,
     open,
     ended: row.endsAt <= now,
-    allowance: open && !row.hosting ? await weeksBetween(d1, viewer, row.localDate, row.localDate) : [],
+    packs,
+    allowance: bookable ? await weeksBetween(d1, viewer, row.localDate, row.localDate) : [],
     cancelHours: club.cancelHours,
     /** The day the viewer is paid through, if that's before this. */
     paidThrough:
-      open && !row.hosting && viewer.paidThrough !== null && row.localDate > viewer.paidThrough
+      bookable && viewer.weeklyLimit !== 0 && viewer.paidThrough !== null && row.localDate > viewer.paidThrough
         ? longDate(viewer.paidThrough)
         : null,
     /** Whether the viewer was there, recently enough to say how it was. */
@@ -333,13 +351,16 @@ function Feedback({ thanked }: { thanked: boolean }) {
 }
 
 export default function Session({ loaderData, actionData }: Route.ComponentProps) {
-  const { session, open, ended, attended, links, staff, zone, allowance, cancelHours, paidThrough } = loaderData;
+  const { session, open, ended, attended, links, staff, zone, allowance, cancelHours, paidThrough, packs, pack } =
+    loaderData;
   const [week] = useWeeks(allowance, [session]);
   const booking = useBooking(session);
   const people = peopleAfter(loaderData.people, session, booking.shown, loaderData.viewerName);
   const { words } = useClub();
   const [confirming, setConfirming] = useState(false);
   const busy = useNavigation().state !== 'idle';
+  const usedUp = week?.left === 0 && !week.costs.get(session.id) && !session.counted;
+  const barred = open && !session.hosting ? session.barred : null;
   return (
     <ListMotion>
       <Anchor component={Link} to="/schedule">
@@ -365,22 +386,29 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
             ) : (
               <Standing booking={booking} />
             ))}
+          {pack && booking.shown.mine === 'booked' && <Text size="sm">From your pack: {pack}</Text>}
           {staff && open && session.minimum && (
             <Text size="sm" c="dimmed">
               Needs {session.minimum} to run
             </Text>
           )}
-          {week && !(paidThrough && !session.mine) && <CancelBy session={booking.shown} />}
+          {open && !session.hosting && !(barred && !session.mine) && <CancelBy session={booking.shown} />}
         </div>
-        {open && !(paidThrough && !session.mine) && (
+        {open && !(barred && !session.mine) && (
           <BookButton
             booking={booking}
-            blocked={paidThrough ? 'unpaid' : week?.left === 0 && !week.costs.get(session.id) ? 'limit' : undefined}
+            blocked={barred ?? (usedUp && !session.hasPack ? 'week-used' : undefined)}
+            withPack={session.usesPack || (usedUp && !session.counted)}
           />
         )}
       </Group>
-      {week && <CancelRule hours={cancelHours} />}
-      {paidThrough && <Text>Paid through {unbroken(paidThrough)}. Renew with the club to book after that.</Text>}
+      {(packs.length > 0 || barred === 'no-pack') && <MyPacks packs={packs} needed={barred === 'no-pack'} />}
+      {(week || packs.length > 0) && <CancelRule hours={cancelHours} />}
+      {paidThrough && (
+        <Text>
+          Paid through {unbroken(paidThrough)}. {afterPaid(session.hasPack)}
+        </Text>
+      )}
       {session.status === 'cancelled' && (
         <Alert color="red">
           This {words.session.one} is cancelled.{session.cancelReason && ` Reason: ${session.cancelReason}`}

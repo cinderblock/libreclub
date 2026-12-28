@@ -34,13 +34,19 @@ test('a member asks for a time, the coach confirms it, and the member cancels', 
   await fits(page);
   const time = openTimes(page).last();
   const label = (await time.getAttribute('aria-label'))!;
+  // Theirs from the demo came from the pack too.
+  await expect(page.locator('[data-packs]')).toHaveText(/^5 one-on-ones: 4 of 5 training sessions left, good through/);
   await time.click();
+  await expect(
+    page.getByText(/^Holds one from your pack: 5 one-on-ones.* Once confirmed, cancel at least 24 hours ahead/),
+  ).toBeVisible();
   await page.getByText('2', { exact: true }).click();
   await page.getByLabel('What do you want to work on?').fill('Handstands');
   await shot(page, 'training-ask');
   await page.getByRole('button', { name: 'Ask for this time' }).click();
   await expect(page.getByRole('status')).toContainText('The time is held for you');
   await expect(page.getByRole('status')).toBeInViewport();
+  await expect(page.locator('[data-packs]')).toContainText('3 of 5');
   await expect(page.getByRole('button', { name: label })).toHaveCount(0);
   await expect(page.getByRole('region', { name: /^Casey Lind/ })).toContainText('Not confirmed yet');
   await shot(page, 'training-asked');
@@ -58,6 +64,7 @@ test('a member asks for a time, the coach confirms it, and the member cancels', 
   const request = page.getByRole('region', { name: /^Morgan Reyes/ });
   await expect(request).toContainText(/2\speople/);
   await expect(request).toContainText('Handstands');
+  await expect(request).toContainText('From their pack: 5 one-on-ones');
   await request.getByRole('button', { name: /^Confirm/ }).click();
   await expect(request.getByRole('button', { name: /^Confirm/ })).toHaveCount(0);
   await expect(request.getByRole('button', { name: /^Cancel/ })).toBeVisible();
@@ -86,6 +93,50 @@ test('a time that goes straight in shows up on the calendar', async ({ browser, 
   await page.goto('/me');
   await expect(entries(page)).toHaveCount(2);
   await expect(page.getByText('My training is confirmed, declined, or cancelled')).toBeVisible();
+});
+
+test('the owner can require a pack for training, and staff see who has one', async ({ page }) => {
+  test.slow();
+  const rule = page.getByLabel('Members need a pack to book training sessions');
+  const switchTo = async (on: boolean) => {
+    await visit(page, 'the owner', '/manage/packs');
+    await rule.click();
+    await expect(rule).toBeChecked({ checked: on });
+    await page.waitForLoadState('networkidle');
+    await page.reload();
+    await expect(rule).toBeChecked({ checked: on });
+  };
+  await switchTo(true);
+  await fits(page);
+  await shot(page, 'packs-owner');
+  await visit(page, 'a coach', '/manage/members');
+  await expect(page.getByRole('link', { name: 'Packs', exact: true })).toHaveCount(0);
+  expect((await page.request.get('/manage/packs')).status()).toBe(403);
+  await expect(page.getByText(/^10-pack: 3 of 10 classes left/)).toBeVisible();
+  await shot(page, 'packs-members');
+  // Used, so it can be changed but not removed.
+  await page.getByRole('button', { name: 'Edit 5 one-on-ones for Morgan Reyes' }).click();
+  await expect(page.getByRole('button', { name: 'Remove', exact: true })).toHaveCount(0);
+  const day = page.getByLabel('Good through');
+  const before = await day.inputValue();
+  const change = async (to: string) => {
+    await day.fill(to);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(day).toHaveCount(0);
+  };
+  await change('2020-01-05');
+  await page.getByRole('button', { name: 'Show finished packs for Morgan Reyes' }).click();
+  await expect(page.getByText(/good through January\s5,\s2020/)).toBeVisible();
+
+  await visit(page, 'a member', '/training');
+  await expect(page.getByText('You need a pack to book training. Ask the club for one.')).toBeVisible();
+  await expect(page.getByRole('link', { name: /^See times/ })).toHaveCount(0);
+
+  await visit(page, 'a coach', '/manage/members');
+  await page.getByRole('button', { name: 'Show finished packs for Morgan Reyes' }).click();
+  await page.getByRole('button', { name: 'Edit 5 one-on-ones for Morgan Reyes' }).click();
+  await change(before);
+  await switchTo(false);
 });
 
 test('a coach sets hours, days off, and how they train', async ({ page }) => {

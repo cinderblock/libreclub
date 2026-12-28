@@ -371,8 +371,9 @@ test('the owner cancels a class and everyone in it hears about it', async () => 
 test('cancelling late asks first, and still counts toward the week', async () => {
   await owner.goto('/manage/members');
   await owner.waitForLoadState('networkidle');
-  await owner.getByRole('button', { name: /^Edit the weekly limit .* for Ana$/ }).click();
-  await owner.getByLabel('a week', { exact: false }).first().fill('2');
+  await owner.getByRole('button', { name: 'Edit membership for Ana' }).click();
+  await owner.getByText('Weekly limit', { exact: true }).click();
+  await owner.getByLabel('Classes a week').fill('2');
   await owner.getByText('Thu', { exact: true }).click();
   await shot(owner, 'member-week');
   await owner.getByRole('button', { name: 'Save', exact: true }).click();
@@ -391,7 +392,8 @@ test('cancelling late asks first, and still counts toward the week', async () =>
   const late = ana.locator('.mantine-Card-root', { hasText: 'Counts even if you cancel' }).last();
   const id = await late.locator('[data-spot]').getAttribute('data-spot');
   const card = ana.locator('.mantine-Card-root', { has: ana.locator(`[data-spot="${id}"]`) });
-  const week = ana.locator('div:has(> [data-week])', { has: card }).locator('[data-week]');
+  const first = await ana.locator('[data-counts-in]', { has: card }).getAttribute('data-counts-in');
+  const week = ana.locator(`[data-week="${first}"]`);
   await card.getByRole('button', { name: /^Book:/ }).click();
   await expect(week).toHaveAttribute('data-left', '1');
   await expect(ana.getByText('Cancelling now still counts').last()).toBeVisible();
@@ -417,7 +419,7 @@ test('a member books up to the day they are paid through', async () => {
 
   await owner.goto('/manage/members');
   await owner.waitForLoadState('networkidle');
-  await owner.getByRole('button', { name: /^Edit the weekly limit .* for Ana$/ }).click();
+  await owner.getByRole('button', { name: 'Edit membership for Ana' }).click();
   await owner.getByLabel('Paid through').fill('2020-01-05');
   await owner.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(owner.getByText('Was paid through Jan 5, 2020')).toBeVisible();
@@ -431,6 +433,65 @@ test('a member books up to the day they are paid through', async () => {
   await expect(ana.locator('[data-unpaid]')).toBeVisible();
   await expect(ana.getByRole('button', { name: /^Book:/ })).toHaveCount(0);
   await shot(ana, 'unpaid');
+});
+
+test('someone with only packs books with one, once the owner has made and given it', async () => {
+  await owner.goto('/manage/packs');
+  await owner.waitForLoadState('networkidle');
+  await expect(owner.getByText('You don’t offer any yet.')).toBeVisible();
+  await owner.getByLabel('Name').fill('2-pack');
+  await owner.getByLabel('How many').fill('2');
+  await owner.getByLabel('Good for (days)').fill('60');
+  await owner.getByRole('button', { name: 'Add pack' }).click();
+  await expect(owner.getByText('2 classes, good for 60 days')).toBeVisible();
+  await expect(owner.getByLabel('Name')).toHaveValue('');
+  await shot(owner, 'packs');
+
+  await owner.getByRole('link', { name: 'Members', exact: true }).click();
+  await owner.waitForLoadState('networkidle');
+  await owner.getByRole('button', { name: 'Edit membership for Ana' }).click();
+  await owner.getByText('Packs only', { exact: true }).click();
+  await expect(owner.getByLabel('Paid through')).toBeHidden();
+  await owner.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(owner.getByText('Packs only')).toBeVisible();
+
+  await ana.goto('/schedule');
+  await expect(ana.getByText('You need a pack to book classes. Ask the club for one.')).toBeVisible();
+  await expect(ana.getByRole('button', { name: /^Book/ })).toHaveCount(0);
+
+  await owner.getByRole('button', { name: 'Give Ana a pack' }).click();
+  await expect(owner.getByLabel('Good through')).not.toHaveValue('');
+  await shot(owner, 'give-pack');
+  await owner.getByRole('button', { name: 'Give pack', exact: true }).click();
+  await expect(owner.getByText(/^2-pack: 2 of 2 classes left, good through/)).toBeVisible();
+
+  await ana.reload();
+  await ana.waitForLoadState('networkidle');
+  const packs = ana.locator('[data-packs]');
+  await expect(packs).toContainText('2-pack: 2 of 2 classes left');
+  await shot(ana, 'pack-schedule');
+  const buttons = ana.getByRole('button', { name: /^Book using a pack:/ });
+  // The last ones are past this club's cutoff of a week.
+  await buttons.last().click();
+  await expect(packs).toContainText('1 of 2 classes left');
+  await ana.waitForLoadState('networkidle');
+  await buttons.last().click();
+  await expect(ana.getByRole('button', { name: /^Book using a pack:/ })).toHaveCount(0);
+  await expect(ana.getByText('You need a pack to book classes.')).toBeVisible();
+  await ana.waitForTimeout(700); // A tap right after another is ignored.
+  await ana
+    .getByRole('button', { name: /^Cancel:/ })
+    .last()
+    .click();
+  await expect(packs).toContainText('1 of 2 classes left');
+  await ana.getByRole('link', { name: 'Me', exact: true }).click();
+  await expect(ana.getByRole('heading', { name: 'Your pack' })).toBeVisible();
+  await expect(ana.getByText('From your pack: 2-pack')).toBeVisible();
+  await shot(ana, 'pack-me');
+  await ana.getByRole('heading', { name: 'Your classes' }).locator('..').getByRole('link').last().click();
+  await expect(ana).toHaveURL(/\/sessions\//);
+  await expect(packs).toContainText('1 of 2 classes left');
+  await shot(ana, 'pack-session');
 });
 
 test('the owner writes a website, publishes it, and turns it off', async ({ browser }) => {

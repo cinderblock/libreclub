@@ -1,5 +1,6 @@
 import type { App } from './context';
 import type { NoticeRule } from './notices';
+import type { PackKind } from './packs';
 import type { Viewer } from './viewer';
 
 export interface ModuleLink {
@@ -46,6 +47,8 @@ export interface Module {
   personalLinks?(app: App, viewer: Viewer): Promise<ModuleLink[]>;
   /** What the viewer has between two club-local dates, without the second. */
   scheduleEntries?(app: App, viewer: Viewer, from: string, until: string): Promise<ScheduleEntry[]>;
+  /** What members can use packs for, besides sessions. */
+  packs?: PackKind[];
   /** The kinds of notice it sends, with what each is called where people choose how to get them. */
   notices?: Record<string, NoticeRule & { label: string }>;
   /** How a demo's nightly reset clears and refills this module's tables. */

@@ -5,7 +5,7 @@
  * Someone who came without a spot is given one by checking them in, even when it's full or their week is used up:
  * they're already there, and staff decided to let them in.
  */
-import { hasRoom } from './allowance';
+import { hasRoom, paidWith, whyBarred, type Barred } from './allowance';
 
 /** People arrive before it starts. */
 export const CHECK_IN_EARLY = 30 * 60_000;
@@ -39,7 +39,7 @@ export async function checkIn(db: D1Database, sessionId: number, memberId: strin
       // `addWalkIn` made it, so it's as old as the check-in.
       db.prepare(`DELETE FROM booking WHERE ${mine} AND created_at = came_at`).bind(sessionId, memberId),
       db
-        .prepare(`UPDATE booking SET status = 'waitlisted', walk_in = 0, came_at = NULL WHERE ${mine}`)
+        .prepare(`UPDATE booking SET status = 'waitlisted', walk_in = 0, came_at = NULL, pack_id = NULL WHERE ${mine}`)
         .bind(sessionId, memberId),
     ]);
     if (left!.meta.changes + back!.meta.changes > 0) return true;
@@ -60,7 +60,9 @@ export interface WalkIn {
   id: string;
   name: string;
   /** What would have stopped them from booking it themselves, for staff to know. */
-  over: 'unpaid' | 'week-used' | null;
+  over: Barred | null;
+  /** The name of the pack it came from. */
+  pack: string | null;
 }
 
 /** Checks in someone without a spot. Answers null if they have one, are the host, or it isn't time yet. */
@@ -75,14 +77,15 @@ export async function addWalkIn(
   const [waited, added, , found] = await db.batch([
     db
       .prepare(
-        `UPDATE booking SET status = 'booked', walk_in = 1, came_at = ?4, reminded_at = ?4
+        `UPDATE booking SET status = 'booked', walk_in = 1, came_at = ?4, reminded_at = ?4,
+           pack_id = (SELECT ${paidWith('?3', 's')} FROM session s WHERE s.id = ?1)
          WHERE session_id = ?1 AND member_id = ?3 AND status = 'waitlisted' AND ${open}`,
       )
       .bind(...values),
     db
       .prepare(
-        `INSERT INTO booking (session_id, member_id, status, created_at, came_at, reminded_at, walk_in)
-         SELECT s.id, m.id, 'booked', ?4, ?4, ?4, 1 FROM session s JOIN member m ON m.id = ?3
+        `INSERT INTO booking (session_id, member_id, status, created_at, came_at, reminded_at, walk_in, pack_id)
+         SELECT s.id, m.id, 'booked', ?4, ?4, ?4, 1, ${paidWith('m.id', 's')} FROM session s JOIN member m ON m.id = ?3
          WHERE s.id = ?1 AND s.host_id IS NOT m.id AND ${open}
          ON CONFLICT DO NOTHING`,
       )
@@ -90,9 +93,12 @@ export async function addWalkIn(
     someoneCame(db, sessionId),
     db
       .prepare(
-        `SELECT m.id, u.name, CASE WHEN s.local_date > m.paid_through THEN 'unpaid'
-           WHEN NOT ${hasRoom('m.id', 's')} THEN 'week-used' END AS over
-         FROM session s JOIN member m ON m.id = ?2 JOIN auth_user u ON u.id = m.id WHERE s.id = ?1`,
+        `SELECT m.id, u.name, p.name AS pack,
+           CASE WHEN p.id IS NULL AND NOT ${hasRoom('m.id', 's')} THEN ${whyBarred('m', 's')} END AS over
+         FROM session s JOIN member m ON m.id = ?2 JOIN auth_user u ON u.id = m.id
+           LEFT JOIN booking b ON b.session_id = s.id AND b.member_id = m.id AND b.status = 'booked'
+           LEFT JOIN pack p ON p.id = b.pack_id
+         WHERE s.id = ?1`,
       )
       .bind(sessionId, memberId),
   ]);

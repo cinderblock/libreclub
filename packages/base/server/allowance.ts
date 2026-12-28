@@ -3,13 +3,15 @@
  *
  * What's left is never stored. It's counted from the bookings each time, so it can't drift from them, and
  * changing someone's limit or start day needs no repair. A booking counts from when it's made until it's
- * cancelled, or for good if it's cancelled after the club's cutoff. Waiting for a spot doesn't count.
+ * cancelled, or for good if it's cancelled after the club's cutoff. Waiting for a spot doesn't count, and
+ * neither does what comes from a pack.
  */
 import { newClub, type Club } from './config';
+import { isUsable, packFor, sessionPacks, type Pack } from './packs';
 
 export interface Allowance {
   id: string;
-  /** Null for no limit. */
+  /** Null for no limit, 0 for packs only. */
   weeklyLimit: number | null;
   /** ISO weekday, Monday = 1. */
   weekStart: number;
@@ -19,11 +21,8 @@ export interface Allowance {
 const firstDay = (date: string, weekStart: string) =>
   `date(${date}, '-' || ((strftime('%w', ${date}) + 7 - ${weekStart} % 7) % 7) || ' days')`;
 
-/**
- * Whether a member can have this session: it's no later than the day they're paid through, and fits with the others
- * they have that week. `member` and `session` are SQL.
- */
-export const hasRoom = (member: string, session: string) => {
+/** Whether a member's own week covers this session, without a pack. `member` and `session` are SQL. */
+const fitsWeek = (member: string, session: string) => {
   const first = firstDay(`${session}.local_date`, 'owner.week_start');
   return `EXISTS (
     SELECT 1 FROM member owner WHERE owner.id = ${member}
@@ -31,23 +30,50 @@ export const hasRoom = (member: string, session: string) => {
       AND (owner.weekly_limit IS NULL OR owner.weekly_limit > (
       SELECT count(DISTINCT held.session_id) FROM booking held JOIN session taken ON taken.id = held.session_id
       WHERE held.member_id = owner.id AND held.session_id <> ${session}.id AND taken.status = 'scheduled'
-        AND (held.status = 'booked' OR held.counts = 1)
+        AND held.pack_id IS NULL AND (held.status = 'booked' OR held.counts = 1)
         AND taken.local_date >= ${first} AND taken.local_date < date(${first}, '+7 days'))))`;
 };
+
+/** An earlier booking of the same session that still counts toward a pack, because they cancelled it too late. */
+const counted = (member: string, session: string) =>
+  `FROM booking again WHERE again.session_id = ${session}.id AND again.member_id = ${member} AND again.counts = 1
+    AND again.pack_id IS NOT NULL`;
+
+const sessionPack = (member: string, session: string) =>
+  // How many sessions it has paid for doesn't depend on the time.
+  packFor(sessionPacks, member, `${session}.local_date`, '0');
+
+/**
+ * Whether a member can have this session: it's no later than the day they're paid through and fits with the others
+ * they have that week, or they have a pack for it. `member` and `session` are SQL.
+ */
+export const hasRoom = (member: string, session: string) =>
+  `(EXISTS (SELECT 1 ${counted(member, session)}) OR ${fitsWeek(member, session)}
+    OR ${sessionPack(member, session)} IS NOT NULL)`;
+
+/**
+ * The pack a session comes from, or null when the member's week covers it, which goes first. Coming back to one that
+ * a pack already paid for takes nothing more.
+ */
+export const paidWith = (member: string, session: string) =>
+  `CASE WHEN EXISTS (SELECT 1 ${counted(member, session)}) THEN (SELECT again.pack_id ${counted(member, session)} LIMIT 1)
+     WHEN ${fitsWeek(member, session)} THEN NULL ELSE ${sessionPack(member, session)} END`;
+
+/** Why neither a member's week nor a pack covers a session. */
+export type Barred = 'unpaid' | 'week-used' | 'no-pack';
+
+/** For a member who doesn't have room. `owner` is their row. */
+export const whyBarred = (owner: string, session: string) =>
+  `CASE WHEN ${owner}.weekly_limit = 0 THEN 'no-pack' WHEN ${session}.local_date > ${owner}.paid_through THEN 'unpaid'
+     ELSE 'week-used' END`;
 
 /** Whether the time to cancel and get the session back has passed. `session` and `now` are SQL. */
 export const pastCutoff = (session: string, now: string) =>
   `(${session}.starts_at - coalesce((SELECT cancel_hours FROM club_settings), ${newClub.cancelHours}) * 3600000 <= ${now})`;
 
-/** Without the weekday, such as "January 5". */
-export const longDate = (date: string) =>
-  new Intl.DateTimeFormat('en-US', {
-    month: 'long',
-    day: 'numeric',
-    // Only when it could be mistaken for another year's.
-    ...(Math.abs(Date.parse(date) - Date.now()) > 180 * 86_400_000 && { year: 'numeric' }),
-    timeZone: 'UTC',
-  }).format(new Date(date));
+/** The same as `pastCutoff`, outside of SQL. */
+export const pastCutoffAt = (startsAt: number, { cancelHours }: Pick<Club, 'cancelHours'>, now: number) =>
+  startsAt - cancelHours * 3_600_000 <= now;
 
 export interface Week {
   /** Club-local dates, YYYY-MM-DD. The last day is part of the week. */
@@ -71,14 +97,14 @@ export function weekOf(date: string, weekStart: number): { first: string; last: 
   return { first: first.toString(), last: first.add({ days: 6 }).toString() };
 }
 
-/** A member's weeks that touch these dates, in order. Empty for someone without a limit. */
+/** A member's weeks that touch these dates, in order. Empty without a limit, or with only packs. */
 export async function weeksBetween(
   db: D1Database,
   { id, weeklyLimit, weekStart }: Allowance,
   from: string,
   to: string,
 ): Promise<Week[]> {
-  if (weeklyLimit === null) return [];
+  if (!weeklyLimit) return [];
   const weeks: Week[] = [];
   for (let date = from; date <= to;) {
     const week = weekOf(date, weekStart);
@@ -95,7 +121,7 @@ export async function weeksBetween(
     .prepare(
       `SELECT s.local_date AS date, count(DISTINCT s.id) AS used FROM booking b JOIN session s ON s.id = b.session_id
        WHERE b.member_id = ?1 AND s.status = 'scheduled' AND (b.status = 'booked' OR b.counts = 1)
-         AND s.local_date >= ?2 AND s.local_date <= ?3
+         AND b.pack_id IS NULL AND s.local_date >= ?2 AND s.local_date <= ?3
        GROUP BY s.local_date`,
     )
     .bind(id, weeks[0]!.first, weeks.at(-1)!.last)
@@ -104,9 +130,43 @@ export async function weeksBetween(
   return weeks;
 }
 
+/** What packs have to do with a session, for someone who looks at it. */
+export interface PackTerms {
+  /** Whether it comes from a pack, or would. A week that's used up isn't known here. */
+  fromPack: boolean;
+  /** Whether booking it now would take one from a pack, with the same exception. */
+  usesPack: boolean;
+  /** Whether they have a pack that could cover it. */
+  hasPack: boolean;
+  /** Why they can't book it, besides a week that's used up. */
+  barred: Exclude<Barred, 'week-used'> | null;
+}
+
+export function packTerms(
+  { weeklyLimit, paidThrough }: { weeklyLimit: number | null; paidThrough: string | null },
+  packs: Pick<Pack, 'left' | 'endsOn'>[],
+  {
+    localDate,
+    mine,
+    counted,
+    packId,
+  }: { localDate: string; mine: string | null; counted: number; packId: number | null },
+): PackTerms {
+  const hasPack = packs.some(pack => isUsable(pack, localDate));
+  const unpaid = paidThrough !== null && localDate > paidThrough;
+  const outside = weeklyLimit === 0 || unpaid;
+  const usesPack = outside && hasPack && mine !== 'booked' && packId === null;
+  return {
+    fromPack: packId !== null || usesPack,
+    usesPack,
+    hasPack,
+    barred: !outside || hasPack || (counted && packId !== null) ? null : weeklyLimit === 0 ? 'no-pack' : 'unpaid',
+  };
+}
+
 /** What a session means for the viewer's week. */
 export interface CancelTerms {
-  /** The first day of the week it counts toward. Null without a limit. */
+  /** The first day of the week it counts toward. Null without a limit, or if it's from a pack. */
   week: string | null;
   /** The last moment to cancel and get it back, for reading. Null when that's any time before it starts. */
   cancelBy: string | null;
@@ -117,11 +177,18 @@ export interface CancelTerms {
 export function cancelTerms(
   { weeklyLimit, weekStart }: Allowance,
   { cancelHours, timeZone }: Pick<Club, 'cancelHours' | 'timeZone'>,
-  { localDate, startsAt, freeCancel }: { localDate: string; startsAt: number; freeCancel: number | null },
+  row: {
+    localDate: string;
+    startsAt: number;
+    freeCancel: number | null;
+    /** Whether it comes from a pack, or would. */
+    fromPack: boolean;
+  },
   now: number,
 ): CancelTerms {
-  if (weeklyLimit === null) return { week: null, cancelBy: null, late: false };
-  const { first: week } = weekOf(localDate, weekStart);
+  const { localDate, startsAt, freeCancel, fromPack } = row;
+  if (weeklyLimit === null && !fromPack) return { week: null, cancelBy: null, late: false };
+  const week = weeklyLimit && !fromPack ? weekOf(localDate, weekStart).first : null;
   if (freeCancel || cancelHours === 0) return { week, cancelBy: null, late: false };
   const cutoff = startsAt - cancelHours * 3_600_000;
   const cancelBy = new Intl.DateTimeFormat('en-US', {

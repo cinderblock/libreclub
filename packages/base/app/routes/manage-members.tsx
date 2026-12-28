@@ -18,10 +18,12 @@ import { useState } from 'react';
 import { data, Form, useFetcher, useNavigation } from 'react-router';
 import { z } from 'zod';
 import { appContext } from '../../server/context';
+import { isUsable, packsOf, packTypes, packKinds, showPack } from '../../server/packs';
 import { clubToday } from '../../server/schedule';
 import { authUser, member, roles, type Role } from '../../server/schema';
 import { requireStaff, viewerContext } from '../../server/viewer';
 import { useFormKey } from '../form-key';
+import { MemberPacks } from '../packs';
 import { pageTitle, useClub } from '../root';
 import { capitalize, roleWord, unbroken } from '../words';
 import type { Route } from './+types/manage-members';
@@ -30,9 +32,10 @@ export const meta: Route.MetaFunction = ({ matches }) => pageTitle(matches, 'Mem
 
 export async function loader({ context }: Route.LoaderArgs) {
   const viewer = requireStaff(context);
-  const people = await context
-    .get(appContext)
-    .db.select({
+  const { club, d1, db } = context.get(appContext);
+  const now = new Date();
+  const people = await db
+    .select({
       id: member.id,
       name: authUser.name,
       email: authUser.email,
@@ -44,8 +47,31 @@ export async function loader({ context }: Route.LoaderArgs) {
     .from(member)
     .innerJoin(authUser, eq(authUser.id, member.id))
     .orderBy(authUser.name);
-  const today = clubToday(context.get(appContext).club.timeZone, new Date());
-  return { people, today, viewer: { id: viewer.id, owner: viewer.role === 'owner' } };
+  const today = clubToday(club.timeZone, now);
+  const packs = Map.groupBy(await packsOf(d1, null, now), pack => pack.memberId);
+  const kinds = packKinds().map(({ kind, words }) => ({ kind, ...words(club.words) }));
+  const types = (await packTypes(d1)).map(type => {
+    const { one, many } = kinds.find(({ kind }) => kind === type.kind)!;
+    return {
+      ...type,
+      unit: type.uses === 1 ? one : many,
+      endsOn: type.days === null ? null : Temporal.PlainDate.from(today).add({ days: type.days }).toString(),
+    };
+  });
+  return {
+    people: people.map(person => {
+      const [packed = [], finished = []] = [true, false].map(usable =>
+        packs
+          .get(person.id)
+          ?.filter(pack => isUsable(pack, today) === usable)
+          .map(pack => showPack(pack, club.words)),
+      );
+      return { ...person, packs: packed, finished };
+    }),
+    types,
+    today,
+    viewer: { id: viewer.id, owner: viewer.role === 'owner' },
+  };
 }
 
 const newMember = z.object({
@@ -55,10 +81,11 @@ const newMember = z.object({
 
 const week = z.object({
   id: z.string(),
+  /** Empty for no limit, 0 for packs only. */
   weeklyLimit: z
     .literal('')
     .transform(() => null)
-    .or(z.coerce.number().int('Enter a whole number.').min(1, 'Enter at least 1.').max(50, 'Enter 50 or less.')),
+    .or(z.coerce.number().int('Enter a whole number.').min(0, 'Enter at least 1.').max(50, 'Enter 50 or less.')),
   weekStart: z.coerce.number().int().min(1).max(7),
   paidThrough: z
     .literal('')
@@ -159,12 +186,16 @@ interface WeekProps {
   today: string;
 }
 
+type Covers = 'any' | 'week' | 'packs';
+const coverOf = (weeklyLimit: number | null): Covers =>
+  weeklyLimit === null ? 'any' : weeklyLimit === 0 ? 'packs' : 'week';
+
 /** How many sessions someone gets each week, the day their week starts, and until when. */
 function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, today }: WeekProps) {
   const fetcher = useFetcher<typeof action>();
   const { words } = useClub();
   const [open, setOpen] = useState(false);
-  const [limit, setLimit] = useState<number | string>(weeklyLimit ?? '');
+  const [covers, setCovers] = useState(coverOf(weeklyLimit));
   const [seen, setSeen] = useState(fetcher.data);
   if (fetcher.data !== seen) {
     setSeen(fetcher.data);
@@ -175,23 +206,27 @@ function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, today }: Wee
     return (
       <Group gap="xs">
         <Text size="sm">
-          {weeklyLimit === null
-            ? 'No weekly limit'
-            : `${weeklyLimit} ${weeklyLimit === 1 ? words.session.one : words.session.many} a week, starting ${weekdays[weekStart - 1]}`}
-          {paidThrough
-            ? `. ${paidThrough < today ? 'Was paid' : 'Paid'} through ${unbroken(fullDate.format(new Date(paidThrough)))}`
-            : ', no end date'}
+          {weeklyLimit === 0
+            ? 'Packs only'
+            : weeklyLimit === null
+              ? 'Unlimited'
+              : `${weeklyLimit} ${weeklyLimit === 1 ? words.session.one : words.session.many} a week, starting ${weekdays[weekStart - 1]}`}
+          {weeklyLimit === 0
+            ? ''
+            : paidThrough
+              ? `. ${paidThrough < today ? 'Was paid' : 'Paid'} through ${unbroken(fullDate.format(new Date(paidThrough)))}`
+              : ', no end date'}
         </Text>
         <Button
           size="compact-sm"
           variant="subtle"
           onClick={() => {
-            setLimit(weeklyLimit ?? '');
+            setCovers(coverOf(weeklyLimit));
             setOpen(true);
           }}
-          aria-label={`Edit the weekly limit and paid-through date for ${name}`}
+          aria-label={`Edit membership for ${name}`}
         >
-          Edit
+          Edit membership
         </Button>
         {saved && (
           <Text size="sm" role="status">
@@ -206,18 +241,31 @@ function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, today }: Wee
       <input type="hidden" name="intent" value="week" />
       <input type="hidden" name="id" value={id} />
       <Stack gap="sm" align="flex-start">
-        <NumberInput
-          label={`${capitalize(words.session.many)} a week`}
-          description="Leave empty for no limit."
-          name="weeklyLimit"
-          value={limit}
-          onChange={setLimit}
-          min={1}
-          max={50}
-          allowDecimal={false}
-        />
+        <Input.Wrapper label="Their membership covers" labelElement="div">
+          <Chip.Group value={covers} onChange={value => setCovers(value as Covers)}>
+            <Group gap={6} mt={4} role="radiogroup" aria-label={`What ${name}’s membership covers`}>
+              <Chip value="any">Unlimited</Chip>
+              <Chip value="week">Weekly limit</Chip>
+              <Chip value="packs">Packs only</Chip>
+            </Group>
+          </Chip.Group>
+        </Input.Wrapper>
+        {covers === 'week' ? (
+          <NumberInput
+            label={`${capitalize(words.session.many)} a week`}
+            name="weeklyLimit"
+            defaultValue={weeklyLimit || undefined}
+            min={1}
+            max={50}
+            allowDecimal={false}
+            required
+            withAsterisk={false}
+          />
+        ) : (
+          <input type="hidden" name="weeklyLimit" value={covers === 'packs' ? 0 : ''} />
+        )}
         {/* Hidden instead of left out, so that it's still sent. */}
-        <Input.Wrapper label="Their week starts on" labelElement="div" display={limit === '' ? 'none' : undefined}>
+        <Input.Wrapper label="Their week starts on" labelElement="div" display={covers === 'week' ? undefined : 'none'}>
           <Chip.Group defaultValue={String(weekStart)}>
             <Group gap={6} mt={4} role="radiogroup" aria-label={`The day ${name}’s week starts`}>
               {weekdays.map((day, i) => (
@@ -231,7 +279,9 @@ function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, today }: Wee
         <TextInput
           type="date"
           label="Paid through"
-          description={`They can’t book ${words.session.many} after this day. Leave empty for no end date.`}
+          description={`After this day, they need a pack to book ${words.session.many}. Leave empty for no end date.`}
+          // A pack has its own last day.
+          display={covers === 'packs' ? 'none' : undefined}
           name="paidThrough"
           defaultValue={paidThrough ?? ''}
         />
@@ -254,7 +304,7 @@ function WeekLimit({ id, name, weeklyLimit, weekStart, paidThrough, today }: Wee
 }
 
 export default function ManageMembers({ loaderData, actionData }: Route.ComponentProps) {
-  const { people, today, viewer } = loaderData;
+  const { people, types, today, viewer } = loaderData;
   const { words } = useClub();
   const formKey = useFormKey(actionData?.added?.id);
   const busy = useNavigation().state !== 'idle';
@@ -298,6 +348,13 @@ export default function ManageMembers({ loaderData, actionData }: Route.Componen
           </Group>
           <Box mt="sm">
             <WeekLimit {...person} today={today} />
+            <MemberPacks
+              person={person}
+              types={types}
+              packs={person.packs}
+              finished={person.finished}
+              unlimited={person.weeklyLimit === null && person.paidThrough === null}
+            />
           </Box>
         </Card>
       ))}

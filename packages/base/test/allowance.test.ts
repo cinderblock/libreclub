@@ -183,11 +183,11 @@ describe('a weekly limit', () => {
 });
 
 describe('the cutoff people see', () => {
-  const terms = (cancelHours: number, now: string, freeCancel = 0) =>
+  const terms = (cancelHours: number, now: string, freeCancel = 0, weeklyLimit: number | null = 3, fromPack = false) =>
     cancelTerms(
-      { id: 'a', weeklyLimit: 3, weekStart: 1 },
+      { id: 'a', weeklyLimit, weekStart: 1 },
       { cancelHours, timeZone: 'America/Los_Angeles' },
-      { localDate: '2026-06-05', startsAt: Date.parse('2026-06-05T13:00:00Z'), freeCancel },
+      { localDate: '2026-06-05', startsAt: Date.parse('2026-06-05T13:00:00Z'), freeCancel, fromPack },
       Date.parse(now),
     );
 
@@ -198,6 +198,13 @@ describe('the cutoff people see', () => {
       late: false,
     });
     expect(terms(24, '2026-06-04T13:00:00Z').late).toBe(true);
+  });
+
+  it('is for packs too, which have no week', () => {
+    const [before, after] = ['2026-06-04T12:59:59Z', '2026-06-04T13:00:00Z'];
+    expect(terms(24, before, 0, null, true)).toEqual({ week: null, cancelBy: 'Thu, Jun 4, 6:00 AM', late: false });
+    expect(terms(24, after, 0, 3, true)).toMatchObject({ week: null, late: true });
+    expect(terms(24, after, 0, null)).toEqual({ week: null, cancelBy: null, late: false });
   });
 
   it('is left out when cancelling is free until the start', () => {

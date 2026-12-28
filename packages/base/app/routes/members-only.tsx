@@ -115,6 +115,7 @@ export default function MembersOnly({ loaderData }: Route.ComponentProps) {
                 </NavItem>
               ))}
               <NavItem to="/manage/members">Members</NavItem>
+              {loaderData.owner && <NavItem to="/manage/packs">Packs</NavItem>}
               <NavItem to="/manage/reports">{`Reports${reports}`}</NavItem>
               {loaderData.owner && <NavItem to="/manage/insights">Insights</NavItem>}
               {loaderData.owner && <NavItem to="/manage/website">Website</NavItem>}

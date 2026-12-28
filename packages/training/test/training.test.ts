@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { packsOf, removePack } from '../../base/server/packs';
 import { addMembers, addSession, NOW } from '../../base/test/helpers';
 import {
   addDayOff,
@@ -149,6 +150,81 @@ describe('booking', () => {
     expect(await seen('other')).toEqual([]);
     expect(await seen(null)).toHaveLength(2);
     expect(await seen('coach', new Date('2026-06-02T10:00-07:00'))).toEqual([]);
+  });
+});
+
+describe('packs', () => {
+  const give = (uses: number, endsOn: string | null = null) =>
+    db
+      .prepare(
+        `INSERT INTO pack (member_id, name, kind, uses, ends_on, created_at) VALUES ('ana', 'Five', 'training', ?, ?, 0)`,
+      )
+      .bind(uses, endsOn)
+      .run();
+  const left = async (now = NOW) => (await packsOf(db, 'ana', now)).map(pack => pack.left);
+  const require = () => db.prepare(`INSERT INTO pack_rule (kind) VALUES ('training')`).run();
+
+  it('are used when there is one, and only needed if the club says so', async () => {
+    await give(1);
+    expect(await book()).toMatchObject({ status: 'booked' });
+    expect(await left()).toEqual([0]);
+    expect(await book({ minutes: at(8) })).toMatchObject({ status: 'booked' });
+    await require();
+    expect(await book({ minutes: at(10) })).toBe(null);
+    // One for sessions doesn't help.
+    await db
+      .prepare(`INSERT INTO pack (member_id, name, kind, uses, created_at) VALUES ('ana', 'Ten', 'session', 10, 0)`)
+      .run();
+    expect(await book({ minutes: at(10) })).toBe(null);
+    await give(1, '2026-06-01');
+    expect(await book({ minutes: at(10) })).toBe(null);
+    await give(1, TUESDAY);
+    expect(await book({ minutes: at(10) })).toMatchObject({ status: 'booked' });
+  });
+
+  it('can’t be overdrawn by two requests at the same moment', async () => {
+    await require();
+    await give(1);
+    const answers = await Promise.all([book(), book({ minutes: at(8) }), book({ minutes: at(10) })]);
+    expect(answers.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('hold one for a request, until it’s declined or nobody answers in time', async () => {
+    await give(1);
+    await set({ asksFirst: true });
+    const first = (await book())!;
+    expect(await left()).toEqual([0]);
+    await answer(db, first.id, 'coach', false, NOW);
+    expect(await left()).toEqual([1]);
+    await book({ minutes: at(10) });
+    expect(await left()).toEqual([0]);
+    expect(await left(new Date('2026-06-02T10:00-07:00'))).toEqual([1]);
+  });
+
+  it('get it back when it’s cancelled in time or by the host, and not when the member is late', async () => {
+    await give(3);
+    const early = new Date('2026-06-01T08:59-07:00');
+    const late = new Date('2026-06-01T09:00-07:00');
+    const lateFor = async (now: Date) => (await upcomingOf(db, 'ana', ZONE, now)).map(row => row.late);
+    const first = (await book({}, early))!;
+    expect(await lateFor(early)).toEqual([0]);
+    await cancel(db, first.id, 'ana', early);
+    expect(await left()).toEqual([3]);
+    const second = (await book({}, late))!;
+    expect(await lateFor(late)).toEqual([1]);
+    await cancel(db, second.id, 'coach', late);
+    expect(await left()).toEqual([3]);
+    // A request nobody has said yes to costs nothing.
+    await set({ asksFirst: true });
+    const third = (await book({}, late))!;
+    await cancel(db, third.id, 'ana', late);
+    expect(await left()).toEqual([3]);
+    await set({});
+    const fourth = (await book({}, late))!;
+    await cancel(db, fourth.id, 'ana', late);
+    expect(await left()).toEqual([2]);
+    const [pack] = await packsOf(db, 'ana', late);
+    expect(await removePack(db, pack!.id, late)).toBe(false);
   });
 });
 

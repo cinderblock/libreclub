@@ -4,17 +4,19 @@ import { useState } from 'react';
 import modules from '#modules';
 import { data, Form, Link, useNavigation, useRevalidator } from 'react-router';
 import { z } from 'zod';
-import { cancelTerms, longDate, weeksBetween } from '../../server/allowance';
+import { cancelTerms, weeksBetween } from '../../server/allowance';
 import { appContext } from '../../server/context';
 import { noticeKinds, reminderTimes, type NoticeRule } from '../../server/notices';
 import { FEEDBACK_DAYS } from '../../server/reports';
 import { authPasskey, authUser, member, noticeChoice } from '../../server/schema';
 import { clubToday } from '../../server/schedule';
-import { sessionTime } from '../../server/time';
+import { usablePacks } from '../../server/packs';
+import { longDate, sessionTime } from '../../server/time';
 import { isStaff, viewerContext, type Viewer } from '../../server/viewer';
 import { authClient } from '../auth-client';
 import { forgetDevice } from '../device';
 import { Notifications } from '../notifications';
+import { MyPacks } from '../packs';
 import { pageTitle, useClub } from '../root';
 import { CancelRule, useWeeks, WeekCounter } from '../week';
 import { capitalize, unbroken } from '../words';
@@ -55,8 +57,8 @@ export async function loader({ context }: Route.LoaderArgs) {
   const { results } = await d1
     .prepare(
       `SELECT s.id, s.title, s.starts_at AS startsAt, s.ends_at AS endsAt, b.status, s.local_date AS localDate,
-         b.free_cancel AS freeCancel
-       FROM booking b JOIN session s ON s.id = b.session_id
+         b.free_cancel AS freeCancel, p.name AS pack
+       FROM booking b JOIN session s ON s.id = b.session_id LEFT JOIN pack p ON p.id = b.pack_id
        WHERE b.member_id = ? AND b.status <> 'cancelled' AND s.status = 'scheduled' AND s.ends_at > ?
        ORDER BY s.starts_at`,
     )
@@ -69,6 +71,7 @@ export async function loader({ context }: Route.LoaderArgs) {
       status: string;
       localDate: string;
       freeCancel: number;
+      pack: string | null;
     }>();
   const today = clubToday(club.timeZone, new Date(now));
   const added = new Intl.DateTimeFormat('en-US', { timeZone: club.timeZone, dateStyle: 'medium' });
@@ -96,7 +99,9 @@ export async function loader({ context }: Route.LoaderArgs) {
       added: createdAt && added.format(createdAt),
     })),
     allowance: await weeksBetween(d1, viewer, today, today),
-    paidThrough: viewer.paidThrough && longDate(viewer.paidThrough),
+    packs: await usablePacks(d1, viewer.id, null, { words: club.words, today }, new Date(now)),
+    packsOnly: viewer.weeklyLimit === 0,
+    paidThrough: viewer.weeklyLimit !== 0 && viewer.paidThrough && longDate(viewer.paidThrough),
     cancelHours: club.cancelHours,
     entries: entries
       .flat()
@@ -107,7 +112,7 @@ export async function loader({ context }: Route.LoaderArgs) {
       })),
     upcoming: results.map(row => ({
       ...row,
-      ...cancelTerms(viewer, club, row, now),
+      ...cancelTerms(viewer, club, { ...row, fromPack: row.pack !== null }, now),
       ...sessionTime(new Date(row.startsAt), new Date(row.endsAt), club.timeZone),
     })),
   };
@@ -225,6 +230,8 @@ function Passkeys({ passkeys }: { passkeys: Route.ComponentProps['loaderData']['
 }
 
 export default function Me({ loaderData, actionData }: Route.ComponentProps) {
+  const { packs, packsOnly } = loaderData;
+  const needed = packsOnly && !packs.some(pack => pack.kind === 'session');
   const { viewer, passkeys, upcoming, entries, past, links, choices, pushKey, allowance, cancelHours, paidThrough } =
     loaderData;
   const [week] = useWeeks(allowance, []);
@@ -237,6 +244,20 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
         <Stack component="section" gap="xs">
           <WeekCounter week={week} />
           <CancelRule hours={cancelHours} />
+        </Stack>
+      )}
+      {(packs.length > 0 || needed) && (
+        <Stack component="section" gap="xs">
+          <Title order={2} size="h4">
+            {packs.length === 1 ? 'Your pack' : 'Your packs'}
+          </Title>
+          <MyPacks packs={packs} needed={needed} />
+          {!week && packs.length > 0 && (
+            <CancelRule
+              hours={cancelHours}
+              thing={packs.every(pack => pack.kind === 'session') ? undefined : 'booking'}
+            />
+          )}
         </Stack>
       )}
       {paidThrough && <Text>Paid through {unbroken(paidThrough)}.</Text>}
@@ -258,9 +279,10 @@ export default function Me({ loaderData, actionData }: Route.ComponentProps) {
             <Text size="sm">
               {row.day}, {row.start}
               {row.status === 'waitlisted' && ' · On the waitlist'}
+              {row.pack && ` · From your pack: ${row.pack}`}
             </Text>
             {row.status === 'booked' && row.cancelBy && (
-              <Text size="sm" c="dimmed">
+              <Text size="sm" c={row.late ? undefined : 'dimmed'}>
                 {row.late ? 'Cancelling now still counts' : `Cancel by ${unbroken(row.cancelBy)}`}
               </Text>
             )}

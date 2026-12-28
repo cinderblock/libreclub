@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from 'r
 import { useFetcher } from 'react-router';
 import styles from './booking.module.css';
 import { guess, isFull, type BookingAnswer, type Mine, type Spots } from './optimistic';
+import type { Barred } from '../server/allowance';
 import { useClub } from './root';
 
 /** What the booking controls need to know about a session. */
@@ -144,6 +145,8 @@ export function Standing({ booking }: { booking: Booking }) {
 const icons = {
   book: 'M12 5v14M5 12h14',
   cancel: 'M6 6l12 12M18 6L6 18',
+  /** The same plus, on the top one of a stack. */
+  pack: 'M8 8h14v14H8zM4 15H2V2h13v2M15 12v6M12 15h6',
   /** An hourglass. */
   wait: 'M6 3h12M6 21h12M7.5 3v3.5L12 12l4.5-5.5V3M7.5 21v-3.5L12 12l4.5 5.5V21',
 };
@@ -158,10 +161,10 @@ function Icon({ of }: { of: keyof typeof icons }) {
 
 /**
  * Always there while the viewer could have a spot, and always the same size. In the calendar it's an icon, and its
- * label shows beside it when pointed at. `blocked` is why the viewer can't have a spot: nothing left in that week, or
- * they're only paid through an earlier day.
+ * label shows beside it when pointed at. `blocked` is why the viewer can't have a spot. `withPack` says that it
+ * would come from their pack, so that nobody uses one up without knowing.
  */
-export function BookButton({ booking, blocked }: { booking: Booking; blocked?: 'limit' | 'unpaid' }) {
+export function BookButton({ booking, blocked, withPack }: { booking: Booking; blocked?: Barred; withPack: boolean }) {
   const { fetcher, session, shown, answer, surprise, willAsk, pending, onSubmit } = booking;
   const { words } = useClub();
   const main = useRef<HTMLButtonElement>(null);
@@ -172,17 +175,18 @@ export function BookButton({ booking, blocked }: { booking: Booking; blocked?: '
   /** A spot opened too late to be handed out, so the first person waiting to tap takes it. */
   const offered = shown.mine === 'waitlisted' && !full && !blocked;
   const label = unavailable
-    ? blocked === 'unpaid'
-      ? 'Not paid yet'
-      : 'Limit reached'
+    ? { unpaid: 'Not paid yet', 'week-used': 'Limit reached', 'no-pack': 'No pack left' }[blocked]
     : shown.mine === 'booked'
       ? 'Cancel'
       : shown.mine
         ? 'Leave waitlist'
         : full
           ? 'Join waitlist'
-          : 'Book';
-  const spoken = unavailable && blocked === 'limit' ? 'Weekly limit reached' : label;
+          : withPack
+            ? 'Book (pack)'
+            : 'Book';
+  const spoken = { 'Limit reached': 'Weekly limit reached', 'Book (pack)': 'Book using a pack' }[label] ?? label;
+  const icon = shown.mine ? 'cancel' : full ? 'wait' : withPack && !unavailable ? 'pack' : 'book';
   const classNames = { root: styles.action, section: styles.section, label: styles.label };
   const close = () => {
     fetcher.reset();
@@ -254,7 +258,7 @@ export function BookButton({ booking, blocked }: { booking: Booking; blocked?: '
             className={`${styles.fades} ${pending ? styles.pending : ''}`}
             data-action={unavailable ? 'none' : shown.mine ? 'cancel' : full ? 'wait' : 'book'}
             aria-label={`${spoken}: ${session.title}, ${session.start}`}
-            leftSection={<Icon of={shown.mine ? 'cancel' : full ? 'wait' : 'book'} />}
+            leftSection={<Icon of={icon} />}
           >
             {label}
           </Button>

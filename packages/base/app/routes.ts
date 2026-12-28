@@ -32,6 +32,7 @@ export default [
       index('routes/manage.ts'),
       route('series', 'routes/manage-series.tsx'),
       route('members', 'routes/manage-members.tsx'),
+      route('packs', 'routes/manage-packs.tsx'),
       route('reports', 'routes/manage-reports.tsx'),
       route('website', 'routes/manage-website.tsx'),
       route('insights', 'routes/manage-insights.tsx'),

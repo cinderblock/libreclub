@@ -1,6 +1,6 @@
 import { check, index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
-import { member } from '../../base/server/schema';
+import { member, pack } from '../../base/server/schema';
 
 /** How each host gives training. Every one decides for themselves. */
 export const trainingCoach = sqliteTable(
@@ -74,9 +74,14 @@ export const trainingBooking = sqliteTable(
     status: text({ enum: ['asked', 'booked', 'declined', 'cancelled'] }).notNull(),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     changedAt: integer('changed_at', { mode: 'timestamp_ms' }),
+    /** The pack it came from. Null when they pay for it some other way. */
+    packId: integer('pack_id').references(() => pack.id, { onDelete: 'set null' }),
+    /** The member cancelled after the club's cutoff, so it still counts toward the pack. */
+    counts: integer({ mode: 'boolean' }).notNull().default(false),
   },
   t => [
     index('training_booking_coach_idx').on(t.coachId, t.startsAt),
     index('training_booking_member_idx').on(t.memberId, t.startsAt),
+    index('training_booking_pack_idx').on(t.packId),
   ],
 );

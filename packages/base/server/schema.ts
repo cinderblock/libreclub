@@ -109,14 +109,50 @@ export const member = sqliteTable('member', {
   showOnLists: integer('show_on_lists', { mode: 'boolean' }).notNull().default(false),
   /** How long before a session to remind them. */
   reminderMinutes: integer('reminder_minutes').notNull().default(60),
-  /** How many sessions they can book in each of their weeks. Null for no limit. */
+  /** How many sessions they can book in each of their weeks without a pack. Null for no limit, 0 for none. */
   weeklyLimit: integer('weekly_limit'),
   /** The ISO weekday their weeks start on, Monday = 1. */
   weekStart: integer('week_start').notNull().default(1),
-  /** The last club-local date they can book, YYYY-MM-DD. Null for no end. */
+  /** The last club-local date they can book without a pack, YYYY-MM-DD. Null for no end. */
   paidThrough: text('paid_through'),
   createdAt: timestamp('created_at').notNull().default(now),
 });
+
+/** Packs the club offers, such as ten sessions to use within three months. */
+export const packType = sqliteTable(
+  'pack_type',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    name: text().notNull(),
+    /** See `packKinds`. */
+    kind: text().notNull(),
+    uses: integer().notNull(),
+    /** How long it's good for, from the day it's given. Null for no end. */
+    days: integer(),
+  },
+  t => [check('pack_type_numbers', sql`${t.uses} > 0 AND (${t.days} IS NULL OR ${t.days} > 0)`)],
+);
+
+/** A pack a member has. What's left is counted from what they booked with it. See `packs.ts`. */
+export const pack = sqliteTable(
+  'pack',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    memberId: text('member_id')
+      .notNull()
+      .references(() => member.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    kind: text().notNull(),
+    uses: integer().notNull(),
+    /** The last club-local date it's good for, YYYY-MM-DD. Null for no end. */
+    endsOn: text('ends_on'),
+    createdAt: timestamp('created_at').notNull(),
+  },
+  t => [index('pack_member_idx').on(t.memberId), check('pack_uses', sql`${t.uses} > 0`)],
+);
+
+/** The kinds of booking that members can only make with a pack. */
+export const packRule = sqliteTable('pack_rule', { kind: text().primaryKey() });
 
 /** What an owner has set about the club. A single row, missing until the first change. */
 export const clubSettings = sqliteTable(
@@ -233,12 +269,14 @@ export const booking = sqliteTable(
     cameAt: timestamp('came_at'),
     /** They came without a spot, and staff gave them one at the door. */
     walkIn: integer('walk_in', { mode: 'boolean' }).notNull().default(false),
-    /** Cancelled after the cutoff, so it still counts toward the member's weekly limit. */
+    /** Cancelled after the cutoff, so it still counts toward the member's weekly limit or pack. */
     counts: integer({ mode: 'boolean' }).notNull().default(false),
     /** What they cancelled was a spot, not a place on the waitlist. */
     gaveUpSpot: integer('gave_up_spot', { mode: 'boolean' }).notNull().default(false),
     /** They were moved off the waitlist after the cutoff, without being asked, so they can cancel at any time. */
     freeCancel: integer('free_cancel', { mode: 'boolean' }).notNull().default(false),
+    /** The pack it came from. Null when the member's week covers it, or nothing has to. */
+    packId: integer('pack_id').references(() => pack.id, { onDelete: 'set null' }),
   },
   t => [
     uniqueIndex('booking_active_idx')
@@ -246,6 +284,7 @@ export const booking = sqliteTable(
       .where(sql`status <> 'cancelled'`),
     index('booking_session_status_idx').on(t.sessionId, t.status),
     index('booking_member_idx').on(t.memberId),
+    index('booking_pack_idx').on(t.packId),
   ],
 );
 

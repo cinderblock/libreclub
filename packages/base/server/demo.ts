@@ -55,6 +55,9 @@ const tables = [
   'booking',
   'session',
   'session_template',
+  'pack',
+  'pack_type',
+  'pack_rule',
   'member',
   'auth_session',
   'auth_account',
@@ -66,6 +69,9 @@ const tables = [
 
 /** Days before today with sessions too, so there's something to look back on. */
 const PAST_DAYS = 12 * 7;
+
+/** Grace Chen. */
+const PACK_MEMBER = 'demo-6';
 
 const problems = [
   { from: 3, topic: 'broken', text: 'The faucet in the bathroom keeps dripping.', hoursAgo: 5, fixed: false },
@@ -181,6 +187,25 @@ export async function resetDemo(db: D1Database, club: DemoClub, now: Date) {
          ORDER BY sessionId, place`,
       )
       .bind(now.getTime()),
+    db.prepare(
+      `INSERT INTO pack_type (name, kind, uses, days)
+       VALUES ('Drop-in', 'session', 1, 30), ('10-pack', 'session', 10, 90), ('20-pack', 'session', 20, 180)`,
+    ),
+    // One person has no membership, only a pack. Their latest bookings came from it.
+    db.prepare(`UPDATE member SET weekly_limit = 0 WHERE id = ?`).bind(PACK_MEMBER),
+    db
+      .prepare(
+        `INSERT INTO pack (member_id, name, kind, uses, ends_on, created_at)
+         SELECT ?1, name, kind, uses, ?2, ?3 FROM pack_type WHERE name = '10-pack'`,
+      )
+      .bind(PACK_MEMBER, Temporal.PlainDate.from(today).add({ days: 60 }).toString(), now.getTime()),
+    db
+      .prepare(
+        `UPDATE booking SET pack_id = (SELECT id FROM pack WHERE member_id = ?1) WHERE id IN (
+           SELECT b.id FROM booking b JOIN session s ON s.id = b.session_id
+           WHERE b.member_id = ?1 AND b.status = 'booked' ORDER BY s.starts_at DESC LIMIT 7)`,
+      )
+      .bind(PACK_MEMBER),
     // The member went to one that had room, and hasn't said yet how it was.
     db
       .prepare(
