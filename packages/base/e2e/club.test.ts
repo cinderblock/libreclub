@@ -117,11 +117,13 @@ test('the owner adds a weekly class, and adds members', async () => {
   await owner.getByRole('button', { name: 'Add' }).click();
   await expect(owner.getByRole('alert')).toHaveText('Pick at least one day.');
   await expect(owner.getByLabel('Name')).toHaveValue('Noon Strength');
-  for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
-    await owner.getByText(day, { exact: true }).click();
+  // Not today, because the rules change in the last hour before a class, and noon may be that close.
+  const today = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', weekday: 'short' }).format();
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].filter(day => day !== today);
+  for (const day of days) await owner.getByText(day, { exact: true }).click();
   await owner.getByRole('radiogroup', { name: 'Coach' }).getByText('owner', { exact: true }).click();
   await owner.getByRole('button', { name: 'Add' }).click();
-  await expect(owner.getByText('Mon, Tue, Wed, Thu, Fri, Sat, Sun at 12:00 PM, 60 min')).toBeVisible();
+  await expect(owner.getByText(`${days.join(', ')} at 12:00 PM, 60 min`)).toBeVisible();
   await shot(owner, 'manage-series');
 
   await manage(owner, 'Members');
