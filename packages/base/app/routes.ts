@@ -15,6 +15,7 @@ export default [
   index('routes/home.tsx'),
   route('upcoming', 'routes/upcoming.ts'),
   route('health', 'routes/health.ts'),
+  route('version', 'routes/version.ts'),
   route('images/:key', 'routes/image.ts'),
   route('app-icon', 'routes/app-icon.ts'),
   route('manifest.webmanifest', 'routes/manifest.ts'),

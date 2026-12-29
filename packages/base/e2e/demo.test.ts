@@ -251,6 +251,61 @@ test('a booking that gets no answer stops waiting', async ({ page }) => {
   await expect(button).toHaveAttribute('aria-disabled', 'false');
 });
 
+/** Comes back to the page after a while in another app. */
+async function comeBack(page: Page) {
+  const checked = page.waitForResponse('**/version');
+  await page.clock.fastForward(31_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await checked;
+}
+
+/** Marks this copy of the page, so that a reload shows. */
+const mark = (page: Page) => page.evaluate(() => void Object.assign(window, { marked: true }));
+const marked = (page: Page) => page.evaluate(() => 'marked' in window);
+
+test('coming back to the app shows what changed, and a new version once there is one', async ({ page }) => {
+  await page.clock.install();
+  await openBookable(page);
+  await page.getByRole('link', { name: 'Schedule', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Schedule' })).toBeVisible();
+  await mark(page);
+  const again = page.waitForResponse(response => new URL(response.url()).pathname === '/schedule.data');
+  await comeBack(page);
+  await again;
+  expect(await marked(page)).toBe(true);
+
+  await page.route('**/version', route => route.fulfill({ json: { version: 'newer' } }));
+  await comeBack(page);
+  await expect.poll(() => marked(page).catch(() => true)).toBe(false);
+  await expect(page.getByRole('heading', { name: 'Schedule' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+
+  // This one still says it's old, as it could halfway through a deploy. It doesn't keep reloading.
+  await mark(page);
+  await comeBack(page);
+  await page.waitForTimeout(1000);
+  expect(await marked(page)).toBe(true);
+  // The next link gets the new version instead.
+  await page.getByRole('link', { name: 'Me', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Morgan Reyes' })).toBeVisible();
+  expect(await marked(page)).toBe(false);
+});
+
+test('a new version waits for someone who is typing', async ({ page }) => {
+  await page.clock.install();
+  await openBookable(page);
+  await page.goto('/report');
+  await page.waitForLoadState('networkidle');
+  await page.route('**/version', route => route.fulfill({ json: { version: 'newer' } }));
+  await mark(page);
+  const text = page.getByRole('textbox').first();
+  await text.fill('The door sticks');
+  await comeBack(page);
+  await page.waitForTimeout(1000);
+  await expect(text).toHaveValue('The door sticks');
+  expect(await marked(page)).toBe(true);
+});
+
 test('nothing moves for someone who asked for less motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openBookable(page);

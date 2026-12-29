@@ -33,6 +33,7 @@ import type { Route } from './+types/root';
 import { brandColors, brandShades } from './brand';
 import { appIconUrl, imageUrl } from './club-name';
 import classes from './root.module.css';
+import { useStayCurrent } from './stay-current';
 
 export { shouldRevalidateAround as shouldRevalidate } from './optimistic';
 
@@ -175,6 +176,7 @@ function Unofficial() {
 }
 
 export default function Root() {
+  useStayCurrent();
   useEffect(() => {
     // Missing where the page isn't secure, such as a phone on the dev server.
     navigator.serviceWorker?.register('/sw.js').catch((error: unknown) => console.error(error));

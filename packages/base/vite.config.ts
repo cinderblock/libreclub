@@ -29,7 +29,8 @@ export default defineConfig(({ mode }) => {
   return {
     // Servers running side by side would keep discarding a shared cache. Tests name theirs: see e2e/serve.ts.
     cacheDir: ['node_modules/.vite', process.env.CACHE_NAME ?? modules, demoDir ? 'other-demo' : []].flat().join('-'),
-    // Names this build, for the home page a club saves: see serveHome in server/website.ts.
+    // Names this build, for the home page a club saves (serveHome in server/website.ts), and for open pages to tell
+    // that there's a newer one (app/stay-current.ts).
     define: { 'import.meta.env.BUILD_ID': JSON.stringify(crypto.randomUUID()) },
     resolve: { alias: demoDir ? [{ find: '#demo', replacement: path.join(demoDir, 'index.ts') }] : [] },
     // Found only when a page for staff or owners first opens, which would reload that page in the middle of a click.

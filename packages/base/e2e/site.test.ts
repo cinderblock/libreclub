@@ -97,6 +97,20 @@ test('a day that never has anything is a narrow strip, until someone widens it',
   await context.close();
 });
 
+test('the deployed pages know which build they are from', async ({ page, request }) => {
+  const { version } = (await (await request.get('/version')).json()) as { version: string };
+  const scripts: Promise<string>[] = [];
+  page.on('response', response => {
+    if (response.url().endsWith('.js')) scripts.push(response.text());
+  });
+  // Without this, every page would look out of date.
+  for (const path of ['/', '/sign-in']) {
+    scripts.length = 0;
+    await page.goto(path, { waitUntil: 'networkidle' });
+    expect((await Promise.all(scripts)).some(script => script.includes(version))).toBe(true);
+  }
+});
+
 test('without a connection, the deployed site says so', async ({ page, context }) => {
   await page.goto('/sign-in');
   await page.evaluate(async () => {
