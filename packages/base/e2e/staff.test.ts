@@ -76,9 +76,20 @@ test('a coach adds people to a full class ahead of time, and can take them off',
   const count = page.getByRole('heading', { name: /^Booked \(\d+\)$/ });
   const booked = async () => Number(/\d+/.exec(await count.innerText())![0]);
   const before = await booked();
-  await page.getByRole('combobox', { name: 'Add someone' }).fill('Morgan');
-  await page.getByRole('option', { name: 'Morgan Reyes' }).click();
-  await expect(page.getByText(/^Added Morgan\sReyes\./)).toBeVisible();
+  await page.getByRole('combobox', { name: 'Add someone' }).click();
+  // Not Morgan, because the calendar's tests count what Morgan has left in the week.
+  const option = page.getByRole('option').filter({ hasNotText: 'Morgan' }).first();
+  const friend = await option.innerText();
+  await option.click();
+  const news = (name: string, verb: string) => page.getByText(verb.replace('_', name.replace(' ', '\u00a0'))).first();
+  const undo = page.getByRole('button', { name: 'Undo' });
+  await expect(news(friend, 'Added _.')).toBeVisible();
+  await expect(count).toHaveText(`Booked (${before + 1})`);
+  await undo.click();
+  await expect(news(friend, 'Took _ off.')).toBeVisible();
+  await expect(count).toHaveText(`Booked (${before})`);
+  await undo.click();
+  await expect(news(friend, '_ is booked again.')).toBeVisible();
   await expect(count).toHaveText(`Booked (${before + 1})`);
 
   await page.getByRole('button', { name: 'Add a visitor' }).click();
@@ -97,19 +108,29 @@ test('a coach adds people to a full class ahead of time, and can take them off',
   await shot(page, 'add-ahead');
 
   const yes = page.getByRole('button', { name: 'Yes, take off' });
-  for (const name of ['Morgan Reyes', 'Sam Visitor']) {
+  for (const name of [friend, 'Sam Visitor']) {
     await page.getByRole('button', { name: `Take ${name} off` }).click();
     await yes.click();
-    await expect(page.getByText(`Took ${name.replace(' ', '\u00a0')} off.`).first()).toBeVisible();
+    await expect(news(name, 'Took _ off.')).toBeVisible();
   }
   await expect(count).toHaveText(`Booked (${before})`);
   // A slip of the finger, on someone who booked by themselves.
-  const booked1 = page.getByRole('button', { name: /^Take .* off$/ }).first();
+  const booked1 = page.getByRole('button', { name: /^Take (?!Morgan).* off$/ }).first();
   const slip = /^Take (.*) off$/.exec((await booked1.getAttribute('aria-label'))!)![1]!;
   await booked1.click();
   await shot(page, 'take-off');
+  // They move before the server has answered, and nothing else can be changed until it has.
+  let answer = () => {};
+  const held = new Promise<void>(resolve => (answer = resolve));
+  await page.route('**/sessions/*.data*', async route => {
+    if (route.request().method() === 'POST') await held;
+    await route.continue();
+  });
   await yes.click();
   await expect(page.getByRole('heading', { name: 'Taken off (3)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Put ${friend} back` })).toBeDisabled();
+  answer();
+  await expect(news(slip, 'Took _ off.')).toBeVisible();
   await shot(page, 'taken-off');
   await page.getByRole('button', { name: `Put ${slip} back` }).click();
   await expect(page.getByRole('heading', { name: 'Taken off (2)' })).toBeVisible();

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   afterBooking,
   afterCancelling,
+  afterMoving,
   costs,
   guess,
   peopleAfter,
@@ -158,4 +159,19 @@ describe('the lists of people', () => {
     const people: People = { booked: [person(1)], hidden: 0, waitlisted: [] };
     expect(peopleAfter(people, full, full, 'Me')).toBe(people);
   });
+});
+
+it('moves someone between the staff’s lists, and back to where they were', () => {
+  const [ana, ben] = [
+    { ...person(1, 'Ana'), id: 'a' },
+    { ...person(2, 'Ben'), id: 'b' },
+  ];
+  const expected = [{ id: 'a', name: 'Ana', came: false, walkIn: false }];
+  const lists = { booked: [ana, ben], takenOff: [], expected };
+  expect(afterMoving(lists, undefined)).toBe(lists);
+  const off = afterMoving(lists, { id: 'a', name: 'Ana', off: true });
+  expect(off).toEqual({ booked: [ben], takenOff: [{ id: 'a', name: 'Ana' }], expected: [] });
+  const back = afterMoving(off, { id: 'a', name: 'Ana', off: false });
+  expect(back).toMatchObject({ takenOff: [], expected });
+  expect(back.booked.map(({ name }) => name)).toEqual(['Ben', 'Ana']);
 });

@@ -22,9 +22,9 @@ export default defineConfig({
     { name: 'demo', testMatch: 'demo.test.ts', use: { baseURL: 'http://localhost:5292' } },
     // On the demo too, which includes every module. Its own server, because the tests change things.
     { name: 'gym', testDir: '../gym/e2e', use: sharedDemo(1) },
-    // These two can share that server, because neither depends on what the other changes.
     { name: 'staff', testMatch: 'staff.test.ts', use: sharedDemo(2) },
-    { name: 'calendar', testMatch: 'calendar.test.ts', use: sharedDemo(3) },
+    // After staff's, which fill the sessions that this one books.
+    { name: 'calendar', testMatch: 'calendar.test.ts', dependencies: ['staff'], use: sharedDemo(3) },
     // After the calendar's, because what it books shows up there.
     {
       name: 'training',

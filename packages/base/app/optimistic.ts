@@ -26,6 +26,8 @@ export interface BookingAnswer {
   ask?: { waiting: boolean; counts: boolean };
   /** The server never took the request, so loading fresh data would likely fail too. */
   unreachable?: boolean;
+  /** Nobody knows whether it worked, so the viewer should load the page again. */
+  unsure?: boolean;
 }
 
 /** For every route on a page with booking buttons: a failed load would replace the whole page with an error. */
@@ -124,4 +126,33 @@ function withoutViewer(people: People, before: Spots): People {
   if (next?.name === null) return { booked, hidden: people.hidden + 1, waitlisted };
   if (next) booked.push(next);
   return { booked: booked.sort((a, b) => a.key - b.key), hidden: people.hidden, waitlisted };
+}
+
+export interface Named {
+  id: string;
+  name: string;
+}
+
+/** Someone staff are taking off, or putting back. */
+export type Moving = Named & { off: boolean };
+
+interface StaffLists {
+  booked: Person[];
+  takenOff: Named[];
+  /** Who to check in, which staff see instead of `booked` close to the start. */
+  expected: (Named & { came: boolean; walkIn: boolean })[];
+}
+
+/** The lists as they'll likely be once the server has moved someone. */
+export function afterMoving(lists: StaffLists, moving: Moving | undefined): StaffLists {
+  if (!moving) return lists;
+  const { id, name, off } = moving;
+  const others = <P extends { id?: string }>(people: P[]) => people.filter(person => person.id !== id);
+  const [booked, takenOff, expected] = [others(lists.booked), others(lists.takenOff), others(lists.expected)];
+  if (off) return { booked, expected, takenOff: [...takenOff, { id, name }] };
+  return {
+    booked: [...booked, { key: Infinity, name, you: false, id }],
+    expected: [...expected, { id, name, came: false, walkIn: false }],
+    takenOff,
+  };
 }

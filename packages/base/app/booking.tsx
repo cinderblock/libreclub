@@ -220,6 +220,7 @@ export function BookButton({ booking, blocked, withPack }: { booking: Booking; b
       <Text size="sm" c={answer?.problem ? 'red' : undefined} role="alert">
         {answer?.problem ?? surprises[surprise!]}
       </Text>
+      {answer?.unsure && <Button onClick={() => location.reload()}>Reload</Button>}
       <Button variant="default" onClick={close}>
         OK
       </Button>

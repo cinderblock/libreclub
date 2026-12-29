@@ -236,6 +236,21 @@ test('a booking that never reaches the server is taken back, and says why', asyn
   await shot(page, 'demo-booking-failed');
 });
 
+test('a booking that gets no answer stops waiting', async ({ page }) => {
+  await page.clock.install();
+  await openBookable(page);
+  const answer = await holdBookings(page);
+  const button = page.getByRole('button', { name: /^(Book|Cancel):/ });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-disabled', 'true');
+  // The page starts its own timer just before it asks the server.
+  await answer(async () => {});
+  await page.clock.fastForward(21_000);
+  await expect(page.getByRole('alert')).toHaveText('No answer yet, so this may not have worked. Reload to check.');
+  await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
+  await expect(button).toHaveAttribute('aria-disabled', 'false');
+});
+
 test('nothing moves for someone who asked for less motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openBookable(page);

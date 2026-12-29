@@ -358,16 +358,26 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Bo
   }
 }
 
+/** Longer than any answer should take. On a bad connection, some never come. */
+const PATIENCE_MS = 20_000;
+
 /** Turns a lost connection into an answer, so the page takes back its guess instead of turning into an error. */
 export async function clientAction({ serverAction }: Route.ClientActionArgs): Promise<BookingAnswer> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const silence = new Promise<BookingAnswer>(resolve => {
+    const problem = 'No answer yet, so this may not have worked. Reload to check.';
+    timer = setTimeout(() => resolve({ problem, unreachable: true, unsure: true }), PATIENCE_MS);
+  });
   try {
-    return await serverAction();
+    return await Promise.race([serverAction(), silence]);
   } catch (error) {
     // The demo's limit on changes.
     if (isRouteErrorResponse(error) && error.status === 429) return { problem: String(error.data), unreachable: true };
     // A redirect to sign in, or an error the server meant to send.
     if (error instanceof Response || isRouteErrorResponse(error)) throw error;
     return { problem: 'Couldn’t connect. Check your connection and try again.', unreachable: true };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

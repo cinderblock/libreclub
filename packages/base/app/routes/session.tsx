@@ -27,11 +27,20 @@ import { clubToday } from '../../server/schedule';
 import { longDate, sessionTime, zoneName } from '../../server/time';
 import { isStaff, requireStaff, viewerContext } from '../../server/viewer';
 import { addVisitor, visitorSchema } from '../../server/visitors';
-import { AddPerson, ListNews, TakenOff, TakeOff, type AddAnswer, type ListAnswer, type Other } from '../add-person';
+import {
+  AddPerson,
+  ListNews,
+  TakenOff,
+  TakeOff,
+  useMoving,
+  type AddAnswer,
+  type ListAnswer,
+  type Other,
+} from '../add-person';
 import { BookButton, Standing, useBooking } from '../booking';
 import { CheckIn } from '../check-in';
 import { ListMotion } from '../list-motion';
-import { peopleAfter, type Person } from '../optimistic';
+import { afterMoving, peopleAfter, type Person } from '../optimistic';
 import { MyPacks } from '../packs';
 import { pageTitle, useClub } from '../root';
 import { afterPaid, CancelBy, CancelRule, useWeeks, WeekCounter } from '../week';
@@ -289,6 +298,7 @@ export async function action({ context, params, request }: Route.ActionArgs) {
       app.waitUntil(Promise.all([tellTakenOff(app, id, member, { by: viewer, waiting }), tellMoved(app, id, moved)]));
       return answer({
         changed: {
+          id: member,
           name: String(form.get('name')),
           to: waiting ? 'waitlist' : 'off',
           promoted: moved.promoted.length,
@@ -298,10 +308,12 @@ export async function action({ context, params, request }: Route.ActionArgs) {
     }
     case 'put-back': {
       const member = String(form.get('member'));
-      if (!(await putBack(app.d1, id, member, now)))
+      // Undoing it for someone who went back to the waitlist, and is still on it.
+      const again = form.get('was') === 'waitlist' ? addAhead : putBack;
+      if (!(await again(app.d1, id, member, now)))
         return answer({ problem: 'They can’t be put back any more. Reload the page and look again.' });
       app.waitUntil(Promise.all([tellAdded(app, id, member, viewer), tellIfEnough(app, id, now)]));
-      return answer({ changed: { name: String(form.get('name')), to: 'booked', promoted: 0, offered: 0 } });
+      return answer({ changed: { id: member, name: String(form.get('name')), to: 'booked', promoted: 0, offered: 0 } });
     }
     case 'nobody-came': {
       const done = await setNobodyCame(app.d1, id, form.get('nobody') === 'yes', now);
@@ -426,6 +438,8 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
   const [week] = useWeeks(allowance, [session]);
   const booking = useBooking(session);
   const people = peopleAfter(loaderData.people, session, booking.shown, loaderData.viewerName);
+  const lists = { booked: people.booked, takenOff: loaderData.takenOff, expected: loaderData.checkIn?.people ?? [] };
+  const { booked, takenOff, expected } = afterMoving(lists, useMoving());
   const { words } = useClub();
   const [confirming, setConfirming] = useState(false);
   const busy = useNavigation().state !== 'idle';
@@ -495,14 +509,16 @@ export default function Session({ loaderData, actionData }: Route.ComponentProps
         </Anchor>
       ))}
       {attended && <Feedback thanked={Boolean(actionData?.thanked)} />}
-      {staff && open && <ListNews />}
+      {staff && open && (
+        <ListNews takenOff={loaderData.takenOff} withSpot={loaderData.checkIn?.people ?? loaderData.people.booked} />
+      )}
       {loaderData.checkIn ? (
-        <CheckIn {...loaderData.checkIn} others={loaderData.others} />
+        <CheckIn {...loaderData.checkIn} people={expected} others={loaderData.others} />
       ) : (
-        <Booked people={people.booked} hidden={people.hidden} pending={booking.pending} />
+        <Booked people={booked} hidden={people.hidden} pending={booking.pending} />
       )}
       <Waitlist people={people.waitlisted} pending={booking.pending} />
-      <TakenOff people={loaderData.takenOff} />
+      <TakenOff people={takenOff} />
       {staff && open && !loaderData.checkIn && <AddPerson others={loaderData.others} ahead />}
       {staff && open && (
         <Card withBorder data-motion="staff">

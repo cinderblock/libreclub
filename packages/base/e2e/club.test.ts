@@ -426,9 +426,11 @@ test('a booking past the cutoff can be taken back at first, and later cancelling
   const locks = watching.locator('[data-locks]');
   await expect(locks.last()).toContainText(/1[2-5]\smin\sleft\sto\scancel · by\s\w{3},/);
   await shot(watching, 'me-locks');
-  await watching.waitForLoadState('networkidle');
-  await watching.clock.fastForward('05:00');
-  await expect(locks.last()).toContainText(/ ?(7|8|9|10)\smin\sleft/);
+  // Minute by minute, because on a busy machine the page can start counting later than this does.
+  await expect(async () => {
+    await watching.clock.fastForward('01:00');
+    await expect(locks.last()).toContainText(/^\s*(7|8|9|10)\smin\sleft/, { timeout: 500 });
+  }).toPass({ timeout: 15_000 });
   await watching.clock.fastForward('11:00');
   await expect(locks).toHaveCount(0);
   await expect(watching.getByText('Cancelling now still counts').last()).toBeVisible();

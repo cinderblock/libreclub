@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useFetcher, useParams } from 'react-router';
 import type { Added } from '../server/attendance';
 import { useClub } from './root';
+import type { Moving, Named } from './optimistic';
 import { unbroken } from './words';
 
 /** Someone without a spot. */
@@ -46,6 +47,9 @@ export function AddPerson({ others, ahead }: { others: Other[]; ahead: boolean }
     setAnswer(fetcher.data);
     if (fetcher.data?.added) setVisiting(false);
   }
+  // Only until they're taken off again.
+  if (fetcher.state === 'idle' && answer?.added && others.some(({ id }) => id === answer.added!.id))
+    setAnswer(undefined);
   // What the server said about one of the two forms isn't about the other.
   const show = (visitor: boolean) => {
     setVisiting(visitor);
@@ -55,8 +59,7 @@ export function AddPerson({ others, ahead }: { others: Other[]; ahead: boolean }
   const busy = fetcher.state !== 'idle';
   const problem = busy ? undefined : answer?.problem;
   const last = busy ? undefined : answer?.added;
-  // Until they're taken off again.
-  const added = others.some(({ id }) => id === last?.id) ? undefined : last;
+  const added = last;
   return (
     <Stack gap="xs" mt="md" align="flex-start" data-motion="add-person">
       <Select
@@ -84,6 +87,11 @@ export function AddPerson({ others, ahead }: { others: Other[]; ahead: boolean }
           {added.over === 'no-pack' && ` They have no pack to cover this ${words.session.one}.`}
           {added.over === 'unpaid' && ' They aren’t paid through this day.'}
           {added.over === 'week-used' && ` They had already used up their ${words.session.many} for the week.`}
+          {ahead && (
+            <Group mt="xs">
+              <Undo id={added.id} name={added.name} was="booked" onUndo={() => setAnswer(undefined)} />
+            </Group>
+          )}
         </Alert>
       )}
       {visiting ? (
@@ -134,22 +142,54 @@ export function AddPerson({ others, ahead }: { others: Other[]; ahead: boolean }
   );
 }
 
-interface Named {
-  id: string;
-  name: string;
-}
-
 /** What the server answers when staff take someone off, or put them back. */
 export interface ListAnswer {
   problem?: string;
-  changed?: { name: string; to: 'off' | 'waitlist' | 'booked'; promoted: number; offered: number };
+  changed?: Named & { to: 'off' | 'waitlist' | 'booked'; promoted: number; offered: number };
 }
 
 /** Shared by everyone on the page's lists, because whoever's button it was moves to another list. */
 const useListChange = () => useFetcher<ListAnswer>({ key: `lists-${useParams().id}` });
 
+/** Who is moving between the lists right now, so the page can show it before the server has answered. */
+export function useMoving(): Moving | undefined {
+  const { state, formData, data } = useListChange();
+  // While submitting, `data` is still the answer to the time before.
+  if (!formData || (state === 'loading' && data?.problem)) return undefined;
+  return {
+    id: String(formData.get('member')),
+    name: String(formData.get('name')),
+    off: formData.get('intent') === 'take-off',
+  };
+}
+
+/** Takes back what staff just did to someone's spot. `was` is where that left them. */
+function Undo({
+  id,
+  name,
+  was,
+  onUndo,
+  children = 'Undo',
+}: Named & { was: 'off' | 'waitlist' | 'booked'; onUndo?: () => void; children?: string }) {
+  const fetcher = useListChange();
+  const intent = was === 'booked' ? 'take-off' : 'put-back';
+  return (
+    <Button
+      size="compact-sm"
+      variant="default"
+      disabled={fetcher.state !== 'idle'}
+      onClick={() => {
+        void fetcher.submit({ intent, member: id, name, was }, { method: 'post' });
+        onUndo?.();
+      }}
+    >
+      {children}
+    </Button>
+  );
+}
+
 /** What just happened to the lists, above them. */
-export function ListNews() {
+export function ListNews({ takenOff, withSpot }: { takenOff: Named[]; withSpot: { id?: string }[] }) {
   const { state, data } = useListChange();
   if (state === 'idle' && data?.problem)
     return (
@@ -157,7 +197,11 @@ export function ListNews() {
         {data.problem}
       </Alert>
     );
-  const changed = state === 'idle' ? data?.changed : undefined;
+  const last = state === 'idle' ? data?.changed : undefined;
+  // Unless something else has happened to them since.
+  const has = (people: { id?: string }[]) => people.some(({ id }) => id === last?.id);
+  const where = has(takenOff) ? 'off' : has(withSpot) ? 'booked' : 'waitlist';
+  const changed = last?.to === where ? last : undefined;
   const said = changed && [
     changed.to === 'booked'
       ? `${unbroken(changed.name)} is booked again.`
@@ -170,9 +214,15 @@ export function ListNews() {
   return (
     <>
       {text && (
-        <Text size="sm" aria-hidden>
-          {text}
-        </Text>
+        <Group gap="xs">
+          <Text size="sm" aria-hidden>
+            {text}
+          </Text>
+          <Undo id={changed!.id} name={changed!.name} was={changed!.to}>
+            {/* It can't take back what others on the waitlist got. */}
+            {changed!.promoted + changed!.offered > 0 ? 'Put back' : 'Undo'}
+          </Undo>
+        </Group>
       )}
       <VisuallyHidden role="status">{text}</VisuallyHidden>
     </>
@@ -192,6 +242,7 @@ export function TakeOff({ id, name }: Named) {
         color="red"
         ml="xs"
         aria-label={`Take ${name} off`}
+        disabled={busy}
         onClick={() => setAsking(true)}
       >
         Take off
