@@ -32,6 +32,7 @@ import { appContext } from '../server/context';
 import type { Route } from './+types/root';
 import { brandColors, brandShades } from './brand';
 import { appIconUrl, imageUrl } from './club-name';
+import { retryScripts } from './retry-scripts';
 import classes from './root.module.css';
 import { useStayCurrent } from './stay-current';
 
@@ -108,10 +109,14 @@ export function Layout({ children }: { children: ReactNode }) {
     appIcon = null,
     unofficial,
   } = useRouteLoaderData<typeof loader>('root') ?? {};
+  useEffect(() => {
+    document.documentElement.dataset.started = '';
+  }, []);
   return (
     <html lang="en" {...mantineHtmlProps}>
       <head>
         <meta charSet="utf-8" />
+        <script dangerouslySetInnerHTML={{ __html: retryScripts }} />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <ColorSchemeScript defaultColorScheme="auto" />
         {icon ? (

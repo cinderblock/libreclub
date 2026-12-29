@@ -96,6 +96,8 @@ test('on a wide screen the schedule is a calendar that keeps going, and the brow
   await page.screenshot({ path: path.join(import.meta.dirname, '.run/demo/demo-calendar-stops.png') });
 
   // Without a connection, what's already there stays.
+  // Scrolling may have just asked for more, and a request that's cut off halfway can hang.
+  await page.waitForLoadState('networkidle');
   await page.route(
     url => url.pathname.endsWith('.data'),
     route => route.abort(),

@@ -111,6 +111,35 @@ test('the deployed pages know which build they are from', async ({ page, request
   }
 });
 
+test('a page whose scripts fail to load tries again by itself, but not forever', async ({ page }) => {
+  await page.clock.install();
+  let loads = 0;
+  let broken = true;
+  page.on('request', request => {
+    if (request.isNavigationRequest()) loads++;
+  });
+  await page.route('**/assets/root-*.js', route =>
+    broken ? route.fulfill({ status: 404, contentType: 'text/html', body: '' }) : route.continue(),
+  );
+  const started = page.locator('html[data-started]');
+  await page.goto('/sign-in', { waitUntil: 'networkidle' });
+  await expect(started).toHaveCount(0);
+  for (const [i, wait] of [1000, 5000, 15_000].entries()) {
+    await page.clock.fastForward(wait);
+    await expect.poll(() => loads).toBe(i + 2);
+    await page.waitForLoadState('networkidle');
+  }
+  await page.clock.fastForward(60_000);
+  await page.waitForTimeout(500);
+  expect(loads).toBe(4);
+
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload({ waitUntil: 'networkidle' });
+  broken = false;
+  await page.clock.fastForward(1000);
+  await expect(started).toHaveCount(1);
+});
+
 test('without a connection, the deployed site says so', async ({ page, context }) => {
   await page.goto('/sign-in');
   await page.evaluate(async () => {
